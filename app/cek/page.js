@@ -16,20 +16,20 @@ export default async function Cek({ searchParams }) {
     if (!o || (ph && ph.slice(-4) !== t)) { o = null; bad = true; }
   }
   return (
-    <main className="wrap narrow">
-      <div className="login">
-        <div className="logo">🧺</div>
+    <main className="kio">
+      <div className="kc">
+        <div style={{fontSize:40}}>🧺</div>
         <h1>Cek Status Cucian</h1>
         <p className="mu">Masukkan nomor order di nota dan 4 digit terakhir nomor WhatsApp Anda.</p>
         <form method="get">
           <input name="no" placeholder="Nomor order, mis. A1212-001X" defaultValue={sp.no || ''} autoCapitalize="characters" required />
           <input name="t" placeholder="4 digit terakhir WhatsApp" inputMode="numeric" maxLength={4} defaultValue={sp.t || ''} />
-          <button className="btn">Cek Status</button>
+          <button className="btn big" style={{marginTop:10}}>Cek Status</button>
         </form>
         {bad && <div className="err">Order tidak ditemukan. Periksa nomor order dan 4 digit WhatsApp.</div>}
         {o && (
           <div style={{ textAlign: 'left', marginTop: 14 }}>
-            <h2>Order {o.no}</h2>
+            <h3>Order {o.no}</h3>
             <div>Halo, {String(o.customer_name).split(' ')[0]}!</div>
             <div className="stp">{ST.map((s, i) => <i key={s} className={i <= o.status ? 'on' : ''} />)}</div>
             <b>{o.status === 4 ? 'Cucian siap diambil 🎉' : o.status === 5 ? 'Sudah diserahkan ✅' : 'Status: ' + ST[o.status]}</b>

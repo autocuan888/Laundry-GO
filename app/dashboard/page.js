@@ -1,12 +1,18 @@
 import { redirect } from 'next/navigation';
 import { sql } from '../../lib/db';
 import { currentUser } from '../../lib/auth';
-import { ST, RK, rp, fmt, wibDay } from '../../lib/util';
-import { logout, createOrder, advance, payOrder, cancelOrder, addUser, resetPw } from '../actions';
+import { ST, rp, wibDay } from '../../lib/util';
+import Shell from '../../components/Shell';
 
 export const dynamic = 'force-dynamic';
 
-const MSG = { branch: 'Pilih gerai terlebih dahulu', name: 'Isi nama pelanggan', items: 'Isi minimal satu layanan dan jumlahnya', unpaid: 'Lunasi order sebelum diselesaikan', reason: 'Isi alasan pembatalan', user: 'Data pengguna belum lengkap (username 3-20 huruf kecil/angka/_, password minimal 6)', dup: 'Username sudah dipakai' };
+const wib = (offset = 0) => new Date(Date.now() + offset * 864e5).toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(0, 10);
+const delta = (a, b) => {
+  const pct = b ? Math.round(((a - b) / b) * 100) : a ? 100 : 0;
+  return <small className={a >= b ? 'up' : 'dn'}>{a >= b ? '▲' : '▼'} {Math.abs(pct)}% vs kemarin</small>;
+};
+const shirt = (n) => (/Express/.test(n) ? 's2' : /Reguler|Setrika/.test(n) ? 's1' : 's3');
+const COLS = ['#6fa8f0', '#f4a86a', '#f2d06b', '#f2a3c6'];
 
 export default async function Dashboard({ searchParams }) {
   const me = await currentUser();
@@ -14,101 +20,88 @@ export default async function Dashboard({ searchParams }) {
   const sp = await searchParams;
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
   const branches = await sql`select * from branches order by id`;
-  const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null, day = wibDay();
-  const svs = await sql`select * from services where active order by sort`;
-  const orders = await sql`select o.*, b.name as branch_name, coalesce(p.paid, 0)::int as paid
-    from orders o join branches b on b.id = o.branch_id
-    left join (select order_id, sum(amount) as paid from payments group by order_id) p on p.order_id = o.id
-    where (${scope}::int is null or o.branch_id = ${scope}) and not o.canceled and (o.status < 5 or o.updated_at > now() - interval '1 day')
-    order by o.created_at desc limit 40`;
+  const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
+  const day = wibDay(), yday = wib(-1);
+
   const [k] = await sql`select
-    (select count(*) from orders where (${scope}::int is null or branch_id = ${scope}) and not canceled and (created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as today,
-    (select coalesce(sum(pm.amount), 0) from payments pm join orders o on o.id = pm.order_id where (${scope}::int is null or o.branch_id = ${scope}) and not o.canceled and (pm.created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as omzet`;
-  const users = own ? await sql`select u.*, b.name as branch_name from users u left join branches b on b.id = u.branch_id order by u.id` : [];
-  const SvOpts = () => svs.map((s) => <option key={s.id} value={s.id}>{s.name} · {rp(s.price)}/{s.unit}</option>);
+    count(*) filter (where (o.created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as today,
+    count(*) filter (where (o.created_at at time zone 'Asia/Jakarta')::date = ${yday}::date)::int as yday,
+    count(*) filter (where o.status = 5 and (o.updated_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as done,
+    count(*) filter (where o.status < 5)::int as proses,
+    count(*) filter (where o.status = 4)::int as siap
+    from orders o where not o.canceled and (${scope}::int is null or o.branch_id = ${scope})`;
+  const [m] = await sql`select
+    coalesce(sum(p.amount) filter (where (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date), 0)::int as om,
+    coalesce(sum(p.amount) filter (where (p.created_at at time zone 'Asia/Jakarta')::date = ${yday}::date), 0)::int as omy
+    from payments p join orders o on o.id = p.order_id where not o.canceled and (${scope}::int is null or o.branch_id = ${scope})`;
+  const perDay = await sql`select (o.created_at at time zone 'Asia/Jakarta')::date::text as d, count(*)::int as n
+    from orders o where not o.canceled and o.created_at > now() - interval '8 days' and (${scope}::int is null or o.branch_id = ${scope}) group by 1`;
+  const svc = await sql`select i->>'n' as name, count(*)::int as n from orders o, jsonb_array_elements(o.items) i
+    where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) group by 1 order by 2 desc limit 4`;
+  const recent = await sql`select o.no, o.status, o.items from orders o where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) order by o.created_at desc limit 3`;
+
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = wib(i - 6), t = new Date(Date.now() + (i - 6) * 864e5);
+    return [t.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'short' }), perDay.find((x) => x.d === d)?.n || 0];
+  });
+  const mx = Math.max(5, ...days.map((d) => d[1]));
+  const tt = svc.reduce((a, x) => a + x.n, 0) || 1;
+  let off = 0;
+  const arcs = svc.map((x, i) => { const p = (x.n / tt) * 100, el = <circle key={x.name} cx="50" cy="50" r="34" fill="none" stroke={COLS[i]} strokeWidth="18" pathLength="100" strokeDasharray={`${p} ${100 - p}`} strokeDashoffset={-off} transform="rotate(-90 50 50)" />; off += p; return el; });
+  const S = [
+    ['c1', 'i1', 'Order Hari Ini', k.today, delta(k.today, k.yday)],
+    ['c2', 'i2', 'Selesai Hari Ini', k.done, <small key="a">{k.proses} order masih berjalan</small>],
+    ['c3', 'i3', 'Dalam Proses', k.proses, <small key="b">{k.siap} siap diambil</small>],
+    adm ? ['c4', 'i4', 'Omzet Hari Ini', rp(m.om), delta(m.om, m.omy)] : ['c4', 'i4', 'Siap Diambil', k.siap, <small key="c">menunggu pelanggan</small>],
+  ];
 
   return (
-    <main className="wrap">
-      <header className="top">
-        <div><b>🧺 Laundry Ops</b><div className="mu">{me.name} · {me.role}{me.branch_name ? ' · ' + me.branch_name : ''}</div></div>
-        <form action={logout}><button className="btn alt">Keluar</button></form>
-      </header>
-      {MSG[sp.e] && <div className="err">{MSG[sp.e]}</div>}
+    <Shell me={me}>
+      <div className="dh">
+        <h1>Dashboard</h1>
+        <form action="/order"><input name="q" placeholder="Cari order atau pelanggan…" /></form>
+        <a className="bell" href="/order?f=siap" title="Cucian siap diambil">🔔{k.siap > 0 && <span className="badge">{k.siap}</span>}</a>
+      </div>
       {own && (
         <nav className="chips">
           <a className={!bsel ? 'on' : ''} href="/dashboard">Semua gerai</a>
           {branches.map((b) => <a key={b.id} className={bsel === b.id ? 'on' : ''} href={`/dashboard?b=${b.id}`}>{b.name}</a>)}
         </nav>
       )}
-      <section className="kpi">
-        <div>Order hari ini<b>{k.today}</b></div>
-        <div>Dalam proses<b>{orders.filter((o) => o.status < 4).length}</b></div>
-        <div>Siap diambil<b>{orders.filter((o) => o.status === 4).length}</b></div>
-        {adm && <div>Omzet hari ini<b>{rp(k.omzet)}</b></div>}
-      </section>
-
-      <details className="card" open>
-        <summary><b>+ Order baru</b></summary>
-        <form action={createOrder}>
-          {own && <select name="branch" defaultValue={bsel || ''} required><option value="">Pilih gerai</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
-          <input name="name" placeholder="Nama pelanggan" required />
-          <input name="phone" placeholder="No. WhatsApp" inputMode="tel" />
-          {[1, 2, 3].map((i) => (
-            <div className="row3" key={i}>
-              <select name={'s' + i} defaultValue={i === 1 ? svs[0]?.id : ''}><option value="">{i === 1 ? 'Layanan' : '+ layanan lain'}</option>{SvOpts()}</select>
-              <input name={'q' + i} type="number" step="any" min="0" placeholder="Jumlah" />
-            </div>
-          ))}
-          <div className="row"><div><label>Jumlah tas (label)</label><input name="bags" type="number" min="1" defaultValue="1" /></div><div><label>Jumlah item</label><input name="ic" type="number" min="0" /></div></div>
-          <label><input type="checkbox" name="pickup" />Jemput</label><label><input type="checkbox" name="delivery" />Antar</label>
-          <input name="fee" type="number" min="0" placeholder="Ongkos antar-jemput (Rp)" />
-          <textarea name="note" rows="2" placeholder="Catatan kondisi (noda, kancing lepas, luntur)" />
-          <div className="row"><select name="method"><option>Belum bayar</option><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><input name="paid" type="number" min="0" placeholder="Dibayar (kosong = lunas)" /></div>
-          <button className="btn">Simpan order</button>
-        </form>
-      </details>
-
-      <h2>Order aktif</h2>
-      {orders.map((o) => {
-        const R = RK[o.rack], rest = o.total - o.paid, nxt = ST[o.status + 1];
-        return (
-          <div className="card" key={o.id}>
-            <div className="hr"><span className="dot" style={{ background: R[1] }} /><b>{o.no}</b><span className="mu">Rak {R[0]}{!bsel ? ' · ' + o.branch_name : ''}</span><span className="pill">{ST[o.status]}</span></div>
-            <div><b>{o.customer_name}</b>{o.phone ? ' · ' + o.phone : ''}</div>
-            <div className="mu">{o.items.map((i) => `${i.q} ${i.u} ${i.n}`).join(', ')} · {o.bags} tas{o.item_count ? ' · ' + o.item_count + ' item' : ''}</div>
-            <div className="stp">{ST.map((s, i) => <i key={s} className={i <= o.status ? 'on' : ''} />)}</div>
-            <div>{rp(o.total)} <span className={'pill ' + (rest <= 0 ? 'ok' : 'bad')}>{rest <= 0 ? 'Lunas' : o.paid ? 'Sisa ' + rp(rest) : 'Belum bayar'}</span></div>
-            <div className="mu">Estimasi {fmt(o.due_at)}{o.pickup ? ' · jemput' : ''}{o.delivery ? ' · antar' : ''}</div>
-            {o.note && <div className="err">⚠ {o.note}</div>}
-            <div className="acts">
-              {nxt && <form action={advance}><input type="hidden" name="id" value={o.id} /><button className="btn">→ {nxt}</button></form>}
-              {rest > 0 && <form action={payOrder}><input type="hidden" name="id" value={o.id} /><input name="amount" type="number" min="0" placeholder={String(rest)} style={{ width: 100 }} /><select name="method"><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><button className="btn alt">Bayar</button></form>}
-              {adm && <form action={cancelOrder}><input type="hidden" name="id" value={o.id} /><input name="reason" placeholder="Alasan batal" style={{ width: 130 }} /><button className="btn alt">🚫 Batal</button></form>}
-            </div>
+      <div className="hero2">
+        <img src="/img/bl.webp" className="hl" alt="" />
+        <div className="ht"><h2>Cucian Bersih,<br />Hati Senang!</h2><p>Layani pelanggan dengan cepat dan andal.</p><a className="btn" href="/kasir">Terima Order ▸</a></div>
+        <img src="/img/br.webp" className="hr2" alt="" />
+      </div>
+      <div className="sts">
+        {S.map((x) => (<div key={x[2]} className={'st ' + x[0]}><img className="si" src={`/img/${x[1]}.webp`} alt="" /><div className="mu">{x[2]}</div><b>{x[3]}</b>{x[4]}</div>))}
+      </div>
+      <div className="g2">
+        <div className="panel"><h4>Ikhtisar Order 7 Hari</h4>
+          <svg viewBox="0 0 300 124" className="chs">
+            {days.map((d, i) => { const h = (d[1] / mx) * 90, x = 14 + i * 40; return (<g key={i}><rect x={x} y={100 - h} width="26" height={h} rx="8" fill={i % 2 ? '#f6b3d0' : '#7fb4ee'} /><text x={x + 13} y="116" textAnchor="middle">{d[0]}</text>{d[1] > 0 && <text x={x + 13} y={95 - h} textAnchor="middle">{d[1]}</text>}</g>); })}
+          </svg>
+        </div>
+        <div className="panel"><h4>Layanan Populer</h4>
+          <div className="dn2">
+            <svg viewBox="0 0 100 100" width="130" height="130">{arcs.length ? arcs : <circle cx="50" cy="50" r="34" fill="none" stroke="#dfe8f7" strokeWidth="18" />}</svg>
+            <div>{svc.length ? svc.map((x, i) => <div className="lg" key={x.name}><i style={{ background: COLS[i] }} />{x.name} <b>{Math.round((x.n / tt) * 100)}%</b></div>) : <span className="mu">Belum ada data</span>}</div>
           </div>
-        );
-      })}
-      {!orders.length && <p className="mu">Belum ada order.</p>}
-
-      {own && (
-        <section>
-          <h2>Pengguna</h2>
-          <form className="card" action={addUser}>
-            <div className="row"><input name="name" placeholder="Nama" required /><input name="username" placeholder="Username" autoCapitalize="none" required /></div>
-            <input name="password" type="password" placeholder="Password awal (minimal 6)" required />
-            <div className="row"><select name="role"><option>Karyawan</option><option>Admin Gerai</option><option>Pemilik</option></select><select name="branch"><option value="">Gerai</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
-            <button className="btn">Tambah pengguna</button>
-          </form>
-          {users.map((u) => (
-            <div className="card" key={u.id}>
-              <b>{u.name}</b> <span className="pill">{u.role}</span>
-              <div className="mu">@{u.username} · {u.branch_name || 'Semua gerai'}</div>
-              <form className="acts" action={resetPw}><input type="hidden" name="id" value={u.id} /><input name="password" type="password" placeholder="Password baru" /><button className="btn alt">Reset</button></form>
-            </div>
-          ))}
-        </section>
-      )}
-      <p className="mu"><a href="/cek">Halaman cek status untuk pelanggan</a></p>
-    </main>
+        </div>
+      </div>
+      <div className="g2">
+        <div className="panel">
+          <div className="ph"><h4>Transaksi Terbaru</h4><a className="sa" href="/order">Lihat Semua</a></div>
+          {recent.map((o) => (<a key={o.no} className="tr" href={`/order?q=${encodeURIComponent(o.no)}&f=semua`}><img className="ti" src={`/img/${shirt(o.items[0]?.n || '')}.webp`} alt="" /><span><b>{o.items[0]?.n}</b><br /><span className="mu">#{o.no} • {ST[o.status]}</span></span><span className="pl">▶</span></a>))}
+          {!recent.length && <p className="mu">Belum ada transaksi.</p>}
+        </div>
+        <div className="panel promo">
+          <div className="ph"><h4>Pengingat Pelanggan</h4><a className="sa" href="/order?f=siap">Lihat Semua</a></div>
+          <div className="pt"><div className="mu">Cucian yang menunggu diambil</div><div className="pr"><b>{k.siap}</b> order siap diambil</div><a className="btn" href="/order?f=siap">Lihat order ▸</a></div>
+          <img src="/img/tow.webp" className="tw2" alt="" />
+        </div>
+      </div>
+      <div className="ban"><img src="/img/mach.webp" alt="" /><div><b>Laundry Segar, Hidup Segar</b><div style={{ fontSize: 14 }}>Karena pelanggan layak mendapat layanan terbaik</div></div><a className="btn alt" href="/kasir">Terima Order →</a></div>
+    </Shell>
   );
 }

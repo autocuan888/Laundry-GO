@@ -35,34 +35,34 @@ export async function setupOwner(fd) {
 
 export async function addUser(fd) {
   const me = await need();
-  if (me.role !== 'Pemilik') redirect('/dashboard');
+  if (me.role !== 'Pemilik') redirect('/pengguna');
   const name = str(fd, 'name'), username = str(fd, 'username').toLowerCase(), pw = String(fd.get('password') || '');
   const role = ['Karyawan', 'Admin Gerai', 'Pemilik'].includes(str(fd, 'role')) ? str(fd, 'role') : 'Karyawan';
   const branch = role === 'Pemilik' ? null : Number(fd.get('branch')) || null;
-  if (!name || !okUser(username) || pw.length < 6 || (role !== 'Pemilik' && !branch)) redirect('/dashboard?e=user');
+  if (!name || !okUser(username) || pw.length < 6 || (role !== 'Pemilik' && !branch)) redirect('/pengguna?e=user');
   const dup = await sql`select 1 from users where username = ${username}`;
-  if (dup[0]) redirect('/dashboard?e=dup');
+  if (dup[0]) redirect('/pengguna?e=dup');
   const hash = await bcrypt.hash(pw, 10);
   await sql`insert into users (username, name, role, branch_id, pass_hash) values (${username}, ${name}, ${role}, ${branch}, ${hash})`;
-  revalidatePath('/dashboard');
-  redirect('/dashboard');
+  revalidatePath('/pengguna');
+  redirect('/pengguna');
 }
 
 export async function resetPw(fd) {
   const me = await need();
-  if (me.role !== 'Pemilik') redirect('/dashboard');
+  if (me.role !== 'Pemilik') redirect('/pengguna');
   const pw = String(fd.get('password') || '');
-  if (pw.length < 6) redirect('/dashboard?e=user');
+  if (pw.length < 6) redirect('/pengguna?e=user');
   await sql`update users set pass_hash = ${await bcrypt.hash(pw, 10)} where id = ${Number(fd.get('id'))}`;
-  redirect('/dashboard');
+  redirect('/pengguna');
 }
 
 export async function createOrder(fd) {
   const me = await need();
   const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id;
-  if (!bid) redirect('/dashboard?e=branch');
+  if (!bid) redirect('/kasir?e=branch');
   const name = str(fd, 'name');
-  if (!name) redirect('/dashboard?e=name');
+  if (!name) redirect('/kasir?e=name');
   const svs = await sql`select id, name, unit, price, express from services where active`;
   const items = []; let kg = 0, total = 0, express = false;
   for (const i of [1, 2, 3]) {
@@ -73,7 +73,7 @@ export async function createOrder(fd) {
     if (s.unit === 'kg') kg += q;
     if (s.express) express = true;
   }
-  if (!items.length) redirect('/dashboard?e=items');
+  if (!items.length) redirect('/kasir?e=items');
   const fee = Math.max(0, Number(fd.get('fee')) || 0);
   total += fee;
   const method = str(fd, 'method') || 'Belum bayar';
@@ -87,41 +87,41 @@ export async function createOrder(fd) {
     values (${no}, ${bid}, ${name}, ${str(fd, 'phone')}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${total}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
   if (paid > 0) await sql`insert into payments (order_id, amount, method, by_user) values (${o.id}, ${paid}, ${method}, ${me.id})`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${o.id}, 'dibuat', ${no}, ${me.id})`;
-  revalidatePath('/dashboard');
-  redirect('/dashboard');
+  revalidatePath('/order');
+  redirect('/order');
 }
 
 export async function advance(fd) {
   const me = await need(), id = Number(fd.get('id'));
   const [o] = await sql`select o.*, coalesce((select sum(amount) from payments where order_id = o.id), 0)::int as paid from orders o where o.id = ${id}`;
-  if (!o || o.canceled || !canSee(me, o) || o.status >= 5) redirect('/dashboard');
-  if (o.status === 4 && o.paid < o.total) redirect('/dashboard?e=unpaid');
+  if (!o || o.canceled || !canSee(me, o) || o.status >= 5) redirect('/order');
+  if (o.status === 4 && o.paid < o.total) redirect('/order?e=unpaid');
   await sql`update orders set status = status + 1, updated_at = now() where id = ${id}`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'status', ${ST[o.status + 1]}, ${me.id})`;
-  revalidatePath('/dashboard');
-  redirect('/dashboard');
+  revalidatePath('/order');
+  redirect('/order');
 }
 
 export async function payOrder(fd) {
   const me = await need(), id = Number(fd.get('id'));
   const [o] = await sql`select o.*, coalesce((select sum(amount) from payments where order_id = o.id), 0)::int as paid from orders o where o.id = ${id}`;
-  if (!o || o.canceled || !canSee(me, o)) redirect('/dashboard');
+  if (!o || o.canceled || !canSee(me, o)) redirect('/order');
   const rest = o.total - o.paid, amt = Math.min(rest, Number(fd.get('amount')) || rest);
-  if (amt <= 0) redirect('/dashboard');
+  if (amt <= 0) redirect('/order');
   const method = ['Tunai', 'QRIS', 'Transfer'].includes(str(fd, 'method')) ? str(fd, 'method') : 'Tunai';
   await sql`insert into payments (order_id, amount, method, by_user) values (${id}, ${amt}, ${method}, ${me.id})`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'bayar', ${method + ' ' + amt}, ${me.id})`;
-  revalidatePath('/dashboard');
-  redirect('/dashboard');
+  revalidatePath('/order');
+  redirect('/order');
 }
 
 export async function cancelOrder(fd) {
   const me = await need(), id = Number(fd.get('id')), why = str(fd, 'reason');
   const [o] = await sql`select * from orders where id = ${id}`;
-  if (!o || !isAdm(me) || !canSee(me, o)) redirect('/dashboard');
-  if (!why) redirect('/dashboard?e=reason');
+  if (!o || !isAdm(me) || !canSee(me, o)) redirect('/order');
+  if (!why) redirect('/order?e=reason');
   await sql`update orders set canceled = true, cancel_reason = ${why}, updated_at = now() where id = ${id}`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'batal', ${why}, ${me.id})`;
-  revalidatePath('/dashboard');
-  redirect('/dashboard');
+  revalidatePath('/order');
+  redirect('/order');
 }
