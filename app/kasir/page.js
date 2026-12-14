@@ -15,6 +15,7 @@ export default async function Kasir({ searchParams }) {
   const own = me.role === 'Pemilik';
   const branches = await sql`select * from branches order by id`;
   const svs = await sql`select * from services where active order by sort`;
+  const custs = await sql`select name, stamps from customers order by id desc limit 300`;
   const opts = svs.map((s) => <option key={s.id} value={s.id}>{s.name} · {rp(s.price)}/{s.unit}</option>);
   return (
     <Shell me={me}>
@@ -22,7 +23,7 @@ export default async function Kasir({ searchParams }) {
       {MSG[sp.e] && <div className="err">{MSG[sp.e]}</div>}
       <form className="card" action={createOrder}>
         {own && <select name="branch" required defaultValue=""><option value="">Pilih gerai</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
-        <input name="name" placeholder="Nama pelanggan" required />
+        <input name="name" list="cl" placeholder="Nama pelanggan" autoComplete="off" required /><datalist id="cl">{custs.map((c) => <option key={c.name} value={c.name}>{c.stamps} cap</option>)}</datalist>
         <input name="phone" placeholder="No. WhatsApp" inputMode="tel" />
         {[1, 2, 3].map((i) => (
           <div className="row3" key={i}>
@@ -31,6 +32,7 @@ export default async function Kasir({ searchParams }) {
           </div>
         ))}
         <div className="row"><div><label>Jumlah tas (label)</label><input name="bags" type="number" min="1" defaultValue="1" /></div><div><label>Jumlah item</label><input name="ic" type="number" min="0" /></div></div>
+        <label><input type="checkbox" name="redeem" />Pakai hadiah loyalitas jika tersedia (10 cap = gratis cuci 3 kg)</label>
         <label><input type="checkbox" name="pickup" />Jemput cucian</label>
         <label><input type="checkbox" name="delivery" />Antar setelah selesai</label>
         <input name="fee" type="number" min="0" placeholder="Ongkos antar-jemput (Rp)" />

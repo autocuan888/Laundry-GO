@@ -11,7 +11,7 @@ export default function Shell({ me, children }) {
           <span className="pill ok">{me.role}</span>
         </div>
         {!own && me.branch_name && <div className="gb">📍 {me.branch_name}</div>}
-        <Nav own={own} />
+        <Nav role={me.role} />
         <div className="sbc"><img src="/img/side.webp" alt="" /><a className="btn" href="/kasir">Terima Order</a></div>
       </aside>
       <section className="cn">{children}</section>

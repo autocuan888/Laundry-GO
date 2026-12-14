@@ -63,7 +63,7 @@ export async function createOrder(fd) {
   if (!bid) redirect('/kasir?e=branch');
   const name = str(fd, 'name');
   if (!name) redirect('/kasir?e=name');
-  const svs = await sql`select id, name, unit, price, express from services where active`;
+  const svs = await sql`select id, name, unit, price, express from services where active order by sort`;
   const items = []; let kg = 0, total = 0, express = false;
   for (const i of [1, 2, 3]) {
     const s = svs.find((x) => x.id === Number(fd.get('s' + i))), q = Number(fd.get('q' + i));
@@ -76,6 +76,19 @@ export async function createOrder(fd) {
   if (!items.length) redirect('/kasir?e=items');
   const fee = Math.max(0, Number(fd.get('fee')) || 0);
   total += fee;
+
+  // pelanggan dan loyalitas: 1 cap per 3 kg, 10 cap = gratis 3 kg reguler
+  const phone = str(fd, 'phone'), digits = phone.replace(/\D/g, '');
+  let cust = digits
+    ? (await sql`select * from customers where regexp_replace(phone, '[^0-9]', '', 'g') = ${digits} limit 1`)[0]
+    : (await sql`select * from customers where lower(name) = ${name.toLowerCase()} and phone = '' limit 1`)[0];
+  if (!cust) cust = (await sql`insert into customers (name, phone) values (${name}, ${phone}) returning *`)[0];
+  const free = svs.find((x) => x.unit === 'kg' && !x.express);
+  const redeem = fd.get('redeem') === 'on' && cust.stamps >= 10 && !!free;
+  const disc = redeem ? Math.min(total, 3 * free.price) : 0;
+  total -= disc;
+  const stamps = cust.stamps - (redeem ? 10 : 0) + Math.floor(kg / 3);
+
   const method = str(fd, 'method') || 'Belum bayar';
   const paid = method === 'Belum bayar' ? 0 : Math.min(total, Number(fd.get('paid')) || total);
   const day = wibDay(), dd = day.slice(8, 10) + day.slice(5, 7);
@@ -83,8 +96,9 @@ export async function createOrder(fd) {
   const [b] = await sql`select code from branches where id = ${bid}`;
   const no = `${b.code}${dd}-${String(n + 1).padStart(3, '0')}${'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]}`;
   const hours = express ? 8 : 48;
-  const [o] = await sql`insert into orders (no, branch_id, customer_name, phone, items, kg, fee, total, bags, item_count, rack, note, due_at, pickup, delivery, staff, created_by)
-    values (${no}, ${bid}, ${name}, ${str(fd, 'phone')}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${total}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
+  const [o] = await sql`insert into orders (no, branch_id, customer_id, customer_name, phone, items, kg, fee, discount, total, bags, item_count, rack, note, due_at, pickup, delivery, staff, created_by)
+    values (${no}, ${bid}, ${cust.id}, ${name}, ${phone}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${disc}, ${total}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
+  await sql`update customers set stamps = ${stamps}, phone = case when phone = '' then ${phone} else phone end where id = ${cust.id}`;
   if (paid > 0) await sql`insert into payments (order_id, amount, method, by_user) values (${o.id}, ${paid}, ${method}, ${me.id})`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${o.id}, 'dibuat', ${no}, ${me.id})`;
   revalidatePath('/order');
@@ -124,4 +138,38 @@ export async function cancelOrder(fd) {
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'batal', ${why}, ${me.id})`;
   revalidatePath('/order');
   redirect('/order');
+}
+
+export async function addExpense(fd) {
+  const me = await need();
+  if (!isAdm(me)) redirect('/dashboard');
+  const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id;
+  const d = str(fd, 'date'), desc = str(fd, 'desc'), amt = Number(fd.get('amount'));
+  const back = `/laporan?d=${/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : wibDay()}${bid ? '&b=' + bid : ''}`;
+  if (!bid || !desc || !(amt > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) redirect(back + '&e=exp');
+  await sql`insert into expenses (branch_id, date, description, amount, by_user) values (${bid}, ${d}::date, ${desc}, ${Math.round(amt)}, ${me.id})`;
+  redirect(back);
+}
+
+export async function delExpense(fd) {
+  const me = await need();
+  if (!isAdm(me)) redirect('/dashboard');
+  const [x] = await sql`select * from expenses where id = ${Number(fd.get('id'))}`;
+  if (x && (me.role === 'Pemilik' || x.branch_id === me.branch_id)) await sql`delete from expenses where id = ${x.id}`;
+  redirect(str(fd, 'back') || '/laporan');
+}
+
+export async function closeCash(fd) {
+  const me = await need();
+  if (!isAdm(me)) redirect('/dashboard');
+  const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id, d = str(fd, 'date');
+  const back = `/laporan?d=${d}&b=${bid}`;
+  if (!bid || !/^\d{4}-\d{2}-\d{2}$/.test(d) || fd.get('counted') === '' || fd.get('counted') === null) redirect(back + '&e=cash');
+  const [c] = await sql`select coalesce(sum(p.amount), 0)::int as cash from payments p join orders o on o.id = p.order_id
+    where o.branch_id = ${bid} and not o.canceled and p.method = 'Tunai' and (p.created_at at time zone 'Asia/Jakarta')::date = ${d}::date`;
+  const [x] = await sql`select coalesce(sum(amount), 0)::int as ex from expenses where branch_id = ${bid} and date = ${d}::date`;
+  const expected = c.cash - x.ex, counted = Math.round(Number(fd.get('counted')) || 0);
+  await sql`insert into closings (branch_id, date, counted, expected, diff, by_user) values (${bid}, ${d}::date, ${counted}, ${expected}, ${counted - expected}, ${me.id})
+    on conflict (branch_id, date) do update set counted = excluded.counted, expected = excluded.expected, diff = excluded.diff, by_user = excluded.by_user, created_at = now()`;
+  redirect(back);
 }
