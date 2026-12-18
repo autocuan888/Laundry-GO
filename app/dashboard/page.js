@@ -39,6 +39,7 @@ export default async function Dashboard({ searchParams }) {
   const svc = await sql`select i->>'n' as name, count(*)::int as n from orders o, jsonb_array_elements(o.items) i
     where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) group by 1 order by 2 desc limit 4`;
   const recent = await sql`select o.no, o.status, o.items from orders o where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) order by o.created_at desc limit 3`;
+  const [lw] = await sql`select count(*)::int as n from stock_items where active and qty <= min_qty and (${scope}::int is null or branch_id = ${scope})`;
 
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = wib(i - 6), t = new Date(Date.now() + (i - 6) * 864e5);
@@ -97,7 +98,7 @@ export default async function Dashboard({ searchParams }) {
         </div>
         <div className="panel promo">
           <div className="ph"><h4>Pengingat Pelanggan</h4><a className="sa" href="/order?f=siap">Lihat Semua</a></div>
-          <div className="pt"><div className="mu">Cucian yang menunggu diambil</div><div className="pr"><b>{k.siap}</b> order siap diambil</div><a className="btn" href="/order?f=siap">Lihat order ▸</a></div>
+          <div className="pt"><div className="mu">Cucian yang menunggu diambil</div><div className="pr"><b>{k.siap}</b> order siap diambil</div><a className="btn" href="/order?f=siap">Lihat order ▸</a>{lw.n > 0 && <div className="mu" style={{ marginTop: 8 }}>⚠ {lw.n} bahan stok menipis · <a href="/stok">lihat stok</a></div>}</div>
           <img src="/img/tow.webp" className="tw2" alt="" />
         </div>
       </div>

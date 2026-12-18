@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logout } from '../app/actions';
 
-const ITEMS = [['/dashboard', '🏠', 'Dashboard'], ['/kasir', '🧾', 'Kasir'], ['/order', '📦', 'Order'], ['/pelanggan', '🙋', 'Pelanggan'], ['/laporan', '📊', 'Laporan', 'adm'], ['/pengguna', '👥', 'Pengguna', 'own']];
+const ITEMS = [['/dashboard', '🏠', 'Dashboard'], ['/kasir', '🧾', 'Kasir'], ['/order', '📦', 'Order'], ['/antar', '🚚', 'Antar-Jemput'], ['/komplain', '📣', 'Komplain'], ['/pelanggan', '🙋', 'Pelanggan'], ['/stok', '🧴', 'Stok'], ['/staf', '🧑‍🔧', 'Staf'], ['/laporan', '📊', 'Laporan', 'adm'], ['/pengguna', '👥', 'Pengguna', 'own']];
 
 export default function Nav({ role }) {
   const own = role === 'Pemilik', adm = own || role === 'Admin Gerai';

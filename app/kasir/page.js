@@ -15,6 +15,7 @@ export default async function Kasir({ searchParams }) {
   const own = me.role === 'Pemilik';
   const branches = await sql`select * from branches order by id`;
   const svs = await sql`select * from services where active order by sort`;
+  const zones = await sql`select * from zones where active order by fee`;
   const custs = await sql`select name, stamps from customers order by id desc limit 300`;
   const opts = svs.map((s) => <option key={s.id} value={s.id}>{s.name} · {rp(s.price)}/{s.unit}</option>);
   return (
@@ -23,7 +24,8 @@ export default async function Kasir({ searchParams }) {
       {MSG[sp.e] && <div className="err">{MSG[sp.e]}</div>}
       <form className="card" action={createOrder}>
         {own && <select name="branch" required defaultValue=""><option value="">Pilih gerai</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
-        <input name="name" list="cl" placeholder="Nama pelanggan" autoComplete="off" required /><datalist id="cl">{custs.map((c) => <option key={c.name} value={c.name}>{c.stamps} cap</option>)}</datalist>
+        <input name="name" list="cl" placeholder="Nama pelanggan" autoComplete="off" required />
+        <datalist id="cl">{custs.map((c) => <option key={c.name} value={c.name}>{c.stamps} cap</option>)}</datalist>
         <input name="phone" placeholder="No. WhatsApp" inputMode="tel" />
         {[1, 2, 3].map((i) => (
           <div className="row3" key={i}>
@@ -35,7 +37,8 @@ export default async function Kasir({ searchParams }) {
         <label><input type="checkbox" name="redeem" />Pakai hadiah loyalitas jika tersedia (10 cap = gratis cuci 3 kg)</label>
         <label><input type="checkbox" name="pickup" />Jemput cucian</label>
         <label><input type="checkbox" name="delivery" />Antar setelah selesai</label>
-        <input name="fee" type="number" min="0" placeholder="Ongkos antar-jemput (Rp)" />
+        <input name="address" placeholder="Alamat jemput/antar" />
+        <div className="row"><select name="zone" defaultValue=""><option value="">Zona (opsional)</option>{zones.map((z) => <option key={z.id} value={z.id}>{z.name} · {rp(z.fee)}</option>)}</select><input name="fee" type="number" min="0" placeholder="Ongkir (kosong = tarif zona)" /></div>
         <textarea name="note" rows="2" placeholder="Catatan kondisi (noda, kancing lepas, luntur)" />
         <div className="row"><select name="method"><option>Belum bayar</option><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><input name="paid" type="number" min="0" placeholder="Dibayar (kosong = lunas)" /></div>
         <button className="btn big" style={{ marginTop: 10 }}>Simpan order</button>

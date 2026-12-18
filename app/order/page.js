@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
 import { sql } from '../../lib/db';
 import { currentUser } from '../../lib/auth';
 import Shell from '../../components/Shell';
@@ -12,6 +13,7 @@ export default async function Order({ searchParams }) {
   const me = await currentUser();
   if (!me) redirect('/login');
   const sp = await searchParams;
+  const hd = await headers(), base = `${hd.get('x-forwarded-proto') || 'https'}://${hd.get('host')}`;
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
   const branches = await sql`select * from branches order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
@@ -37,7 +39,7 @@ export default async function Order({ searchParams }) {
       )}
       <nav className="chips">{FILTERS.map((x) => <a key={x[0]} className={f === x[0] ? 'on' : ''} href={href(x[0], bsel)}>{x[1]}</a>)}</nav>
       <form action="/order" style={{ marginBottom: 10 }}><input type="hidden" name="f" value={f} />{own && bsel ? <input type="hidden" name="b" value={bsel} /> : null}<input name="q" defaultValue={sp.q || ''} placeholder="Cari nomor order, nama, atau telepon" /></form>
-      {orders.map((o) => <OrderCard key={o.id} o={o} adm={adm} showBranch={!bsel} />)}
+      {orders.map((o) => <OrderCard key={o.id} o={o} adm={adm} showBranch={!bsel} base={base} />)}
       {!orders.length && <p className="mu">Tidak ada order.</p>}
     </Shell>
   );

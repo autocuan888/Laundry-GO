@@ -18,13 +18,13 @@ export default async function Cek({ searchParams }) {
   return (
     <main className="kio">
       <div className="kc">
-        <div style={{fontSize:40}}>🧺</div>
+        <div style={{ fontSize: 40 }}>🧺</div>
         <h1>Cek Status Cucian</h1>
         <p className="mu">Masukkan nomor order di nota dan 4 digit terakhir nomor WhatsApp Anda.</p>
         <form method="get">
           <input name="no" placeholder="Nomor order, mis. A1212-001X" defaultValue={sp.no || ''} autoCapitalize="characters" required />
           <input name="t" placeholder="4 digit terakhir WhatsApp" inputMode="numeric" maxLength={4} defaultValue={sp.t || ''} />
-          <button className="btn big" style={{marginTop:10}}>Cek Status</button>
+          <button className="btn big" style={{ marginTop: 10 }}>Cek Status</button>
         </form>
         {bad && <div className="err">Order tidak ditemukan. Periksa nomor order dan 4 digit WhatsApp.</div>}
         {o && (
