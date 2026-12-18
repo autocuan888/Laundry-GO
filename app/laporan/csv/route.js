@@ -25,7 +25,7 @@ export async function GET(req) {
     rows = [['No', 'Tanggal', 'Gerai', 'Pelanggan', 'Telepon', 'Layanan', 'Berat kg', 'Total', 'Dibayar', 'Sisa', 'Status', 'Karyawan', 'Catatan']]
       .concat(r.map((o) => [o.no, o.tgl, o.gerai, o.customer_name, o.phone, o.items.map((i) => `${i.q} ${i.u} ${i.n}`).join('; '), Number(o.kg), o.total, o.paid, Math.max(0, o.total - o.paid), o.canceled ? 'Batal' : ST[o.status], o.staff, o.note]));
   } else if (type === 'ringkasan') {
-    const [mp] = await sql`select coalesce(sum(p.amount), 0)::int as om from payments p join orders o on o.id = p.order_id where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and to_char(p.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${m}`;
+    const [mp] = await sql`select coalesce(sum(p.amount), 0)::int as om from all_payments p where (${scope}::int is null or p.branch_id = ${scope}) and to_char(p.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${m}`;
     const [ex] = await sql`select coalesce(sum(amount), 0)::int as ex from expenses where (${scope}::int is null or branch_id = ${scope}) and to_char(date, 'YYYY-MM') = ${m}`;
     const [mo] = await sql`select count(*)::int as n, coalesce(sum(kg), 0)::float as kg from orders where not canceled and (${scope}::int is null or branch_id = ${scope}) and to_char(created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${m}`;
     const sv = await sql`select i->>'n' as name, sum((i->>'q')::numeric)::float as q, max(i->>'u') as u, sum((i->>'q')::numeric * (i->>'p')::numeric)::int as v from orders o, jsonb_array_elements(o.items) i where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and to_char(o.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${m} group by 1 order by v desc`;

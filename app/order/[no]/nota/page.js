@@ -29,6 +29,7 @@ export default async function Nota({ params }) {
         {o.items.map((i, k) => (<div key={k}><div>{i.n}</div><div className="r"><span>{i.q} {i.u} x {rp(i.p)}</span><span>{rp(i.q * i.p)}</span></div></div>))}
         {o.fee > 0 && <div className="r"><span>Ongkir</span><span>{rp(o.fee)}</span></div>}
         {o.discount > 0 && <div className="r"><span>Potongan loyalitas</span><span>-{rp(o.discount)}</span></div>}
+        {Number(o.sub_discount) > 0 && <div className="r"><span>Potongan paket</span><span>-{rp(o.sub_discount)}</span></div>}
         <hr />
         <div className="r"><b>TOTAL</b><b>{rp(o.total)}</b></div>
         <div className="r"><span>Dibayar</span><span>{rp(o.paid)}</span></div>

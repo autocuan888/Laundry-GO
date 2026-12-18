@@ -1,5 +1,5 @@
 import { ST, RK, rp, fmt } from '../lib/util';
-import { advance, payOrder, cancelOrder } from '../app/actions';
+import { advance, payOrder, cancelOrder, rateOrder } from '../app/actions';
 
 export default function OrderCard({ o, adm, showBranch, base = '' }) {
   const R = RK[o.rack], rest = o.total - o.paid, nxt = ST[o.status + 1];
@@ -21,6 +21,9 @@ export default function OrderCard({ o, adm, showBranch, base = '' }) {
         {nxt && <form action={advance}><input type="hidden" name="id" value={o.id} /><button className="btn">→ {nxt}</button></form>}
         {rest > 0 && <form action={payOrder}><input type="hidden" name="id" value={o.id} /><input name="amount" type="number" min="0" placeholder={String(rest)} style={{ width: 100 }} /><select name="method"><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><button className="btn alt">Bayar</button></form>}
       </div>
+      {o.status === 5 && (o.rating ? <div>⭐ Rating {o.rating}/5</div> : (
+        <form className="acts" action={rateOrder}><input type="hidden" name="id" value={o.id} /><span className="mu">Rating pelanggan:</span>{[1, 2, 3, 4, 5].map((n) => <button key={n} className="btn alt" name="rating" value={n}>{n}⭐</button>)}</form>
+      ))}
       <div className="acts">
         <a className="btn alt" href={`/order/${encodeURIComponent(o.no)}/label`} target="_blank" rel="noopener">🏷️ Label</a>
         <a className="btn alt" href={`/order/${encodeURIComponent(o.no)}/nota`} target="_blank" rel="noopener">🧾 Nota</a>

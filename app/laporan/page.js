@@ -20,23 +20,21 @@ export default async function Laporan({ searchParams }) {
   const back = `/laporan?d=${day}${bsel ? '&b=' + bsel : ''}`;
 
   const [pay] = await sql`select coalesce(sum(p.amount), 0)::int as om, coalesce(sum(p.amount) filter (where p.method = 'Tunai'), 0)::int as cash
-    from payments p join orders o on o.id = p.order_id where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date`;
-  const methods = await sql`select p.method, sum(p.amount)::int as a from payments p join orders o on o.id = p.order_id
-    where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date group by 1`;
+    from all_payments p where (${scope}::int is null or p.branch_id = ${scope}) and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date`;
+  const methods = await sql`select p.method, sum(p.amount)::int as a from all_payments p where (${scope}::int is null or p.branch_id = ${scope}) and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date group by 1`;
   const exps = await sql`select * from expenses where (${scope}::int is null or branch_id = ${scope}) and date = ${day}::date order by id desc`;
   const [ord] = await sql`select count(*)::int as n, coalesce(sum(kg), 0)::float as kg from orders where not canceled and (${scope}::int is null or branch_id = ${scope}) and (created_at at time zone 'Asia/Jakarta')::date = ${day}::date`;
   const [pi] = await sql`select coalesce(sum(o.total - coalesce(p.paid, 0)), 0)::int as a from orders o left join (select order_id, sum(amount) as paid from payments group by order_id) p on p.order_id = o.id
     where not o.canceled and o.total > coalesce(p.paid, 0) and (${scope}::int is null or o.branch_id = ${scope})`;
   const perB = scope ? [] : await sql`select b.name,
-    (select coalesce(sum(p.amount), 0) from payments p join orders o on o.id = p.order_id where o.branch_id = b.id and not o.canceled and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as om,
+    (select coalesce(sum(p.amount), 0) from all_payments p where p.branch_id = b.id and (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as om,
     (select count(*) from orders o where o.branch_id = b.id and not o.canceled and (o.created_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as n from branches b order by b.id`;
-  const wk = await sql`select (p.created_at at time zone 'Asia/Jakarta')::date::text as d, sum(p.amount)::int as a from payments p join orders o on o.id = p.order_id
-    where not o.canceled and p.created_at > now() - interval '9 days' and (${scope}::int is null or o.branch_id = ${scope}) group by 1`;
+  const wk = await sql`select (p.created_at at time zone 'Asia/Jakarta')::date::text as d, sum(p.amount)::int as a from all_payments p where p.created_at > now() - interval '9 days' and (${scope}::int is null or p.branch_id = ${scope}) group by 1`;
   const [cl] = scope ? await sql`select c.*, u.name as by_name from closings c left join users u on u.id = c.by_user where c.branch_id = ${scope} and c.date = ${day}::date` : [];
 
-  const [mp] = await sql`select coalesce(sum(p.amount), 0)::int as om from payments p join orders o on o.id = p.order_id where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and to_char(p.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon}`;
+  const [mp] = await sql`select coalesce(sum(p.amount), 0)::int as om from all_payments p where (${scope}::int is null or p.branch_id = ${scope}) and to_char(p.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon}`;
   const [me2] = await sql`select coalesce(sum(amount), 0)::int as ex from expenses where (${scope}::int is null or branch_id = ${scope}) and to_char(date, 'YYYY-MM') = ${mon}`;
-  const [mo] = await sql`select count(*)::int as n, coalesce(sum(kg), 0)::float as kg from orders where not canceled and (${scope}::int is null or branch_id = ${scope}) and to_char(created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon}`;
+  const [mo] = await sql`select count(*)::int as n, coalesce(sum(kg), 0)::float as kg, coalesce(avg(rating), 0)::float as rate from orders where not canceled and (${scope}::int is null or branch_id = ${scope}) and to_char(created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon}`;
   const bySvc = await sql`select i->>'n' as name, sum((i->>'q')::numeric)::float as q, max(i->>'u') as u, sum((i->>'q')::numeric * (i->>'p')::numeric)::int as v
     from orders o, jsonb_array_elements(o.items) i where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and to_char(o.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon} group by 1 order by v desc`;
   const byStaff = await sql`select o.staff, count(*)::int as n, sum(o.total)::int as v from orders o where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and to_char(o.created_at at time zone 'Asia/Jakarta', 'YYYY-MM') = ${mon} group by 1 order by v desc`;
@@ -102,6 +100,7 @@ export default async function Laporan({ searchParams }) {
         <div className="st c3"><div className="mu">Pengeluaran</div><b>{rp(me2.ex)}</b></div>
         <div className="st c2"><div className="mu">Laba kotor</div><b>{rp(mp.om - me2.ex)}</b></div>
         <div className="st c4"><div className="mu">Order · Berat</div><b>{mo.n} · {mo.kg} kg</b></div>
+        <div className="st c1"><div className="mu">Rating rata-rata</div><b>{mo.rate ? mo.rate.toFixed(1) : '-'}</b></div>
       </div>
       <h4>Per layanan</h4>{bySvc.map((s) => <div className="mu" key={s.name}>{s.name}: {s.q} {s.u} · {rp(s.v)}</div>)}{!bySvc.length && <div className="mu">-</div>}
       <h4>Per karyawan penerima</h4>{byStaff.map((s) => <div className="mu" key={s.staff}>{s.staff || '-'}: {s.n} order · {rp(s.v)}</div>)}{!byStaff.length && <div className="mu">-</div>}

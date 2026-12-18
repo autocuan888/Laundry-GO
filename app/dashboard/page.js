@@ -28,12 +28,13 @@ export default async function Dashboard({ searchParams }) {
     count(*) filter (where (o.created_at at time zone 'Asia/Jakarta')::date = ${yday}::date)::int as yday,
     count(*) filter (where o.status = 5 and (o.updated_at at time zone 'Asia/Jakarta')::date = ${day}::date)::int as done,
     count(*) filter (where o.status < 5)::int as proses,
-    count(*) filter (where o.status = 4)::int as siap
+    count(*) filter (where o.status = 4)::int as siap,
+    coalesce(avg(o.rating), 0)::float as rate
     from orders o where not o.canceled and (${scope}::int is null or o.branch_id = ${scope})`;
   const [m] = await sql`select
     coalesce(sum(p.amount) filter (where (p.created_at at time zone 'Asia/Jakarta')::date = ${day}::date), 0)::int as om,
     coalesce(sum(p.amount) filter (where (p.created_at at time zone 'Asia/Jakarta')::date = ${yday}::date), 0)::int as omy
-    from payments p join orders o on o.id = p.order_id where not o.canceled and (${scope}::int is null or o.branch_id = ${scope})`;
+    from all_payments p where (${scope}::int is null or p.branch_id = ${scope})`;
   const perDay = await sql`select (o.created_at at time zone 'Asia/Jakarta')::date::text as d, count(*)::int as n
     from orders o where not o.canceled and o.created_at > now() - interval '8 days' and (${scope}::int is null or o.branch_id = ${scope}) group by 1`;
   const svc = await sql`select i->>'n' as name, count(*)::int as n from orders o, jsonb_array_elements(o.items) i
@@ -51,7 +52,7 @@ export default async function Dashboard({ searchParams }) {
   const arcs = svc.map((x, i) => { const p = (x.n / tt) * 100, el = <circle key={x.name} cx="50" cy="50" r="34" fill="none" stroke={COLS[i]} strokeWidth="18" pathLength="100" strokeDasharray={`${p} ${100 - p}`} strokeDashoffset={-off} transform="rotate(-90 50 50)" />; off += p; return el; });
   const S = [
     ['c1', 'i1', 'Order Hari Ini', k.today, delta(k.today, k.yday)],
-    ['c2', 'i2', 'Selesai Hari Ini', k.done, <small key="a">{k.proses} order masih berjalan</small>],
+    ['c2', 'i2', 'Selesai Hari Ini', k.done, <small key="a">⭐ {k.rate ? k.rate.toFixed(1) : '-'} rata-rata rating</small>],
     ['c3', 'i3', 'Dalam Proses', k.proses, <small key="b">{k.siap} siap diambil</small>],
     adm ? ['c4', 'i4', 'Omzet Hari Ini', rp(m.om), delta(m.om, m.omy)] : ['c4', 'i4', 'Siap Diambil', k.siap, <small key="c">menunggu pelanggan</small>],
   ];

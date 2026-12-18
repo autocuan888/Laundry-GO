@@ -34,6 +34,7 @@ export default async function Kasir({ searchParams }) {
           </div>
         ))}
         <div className="row"><div><label>Jumlah tas (label)</label><input name="bags" type="number" min="1" defaultValue="1" /></div><div><label>Jumlah item</label><input name="ic" type="number" min="0" /></div></div>
+        <label><input type="checkbox" name="usesub" />Pakai kuota paket langganan jika ada</label>
         <label><input type="checkbox" name="redeem" />Pakai hadiah loyalitas jika tersedia (10 cap = gratis cuci 3 kg)</label>
         <label><input type="checkbox" name="pickup" />Jemput cucian</label>
         <label><input type="checkbox" name="delivery" />Antar setelah selesai</label>

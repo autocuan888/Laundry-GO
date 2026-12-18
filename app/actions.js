@@ -86,6 +86,20 @@ export async function createOrder(fd) {
     ? (await sql`select * from customers where regexp_replace(phone, '[^0-9]', '', 'g') = ${digits} limit 1`)[0]
     : (await sql`select * from customers where lower(name) = ${name.toLowerCase()} and phone = '' limit 1`)[0];
   if (!cust) cust = (await sql`insert into customers (name, phone) values (${name}, ${phone}) returning *`)[0];
+  // paket langganan: kuota kg dipakai untuk layanan per kg
+  let subId = null, subKg = 0, subDisc = 0;
+  if (fd.get('usesub') === 'on') {
+    const sb = (await sql`select * from subscriptions where customer_id = ${cust.id} and status = 'aktif' and end_date >= ${wibDay()}::date and used_kg < quota_kg order by end_date limit 1`)[0];
+    if (sb) {
+      let left = Number(sb.quota_kg) - Number(sb.used_kg);
+      for (const it of items) {
+        if (it.u !== 'kg' || left <= 0) continue;
+        const c = Math.min(left, it.q);
+        subDisc += Math.round(c * it.p); subKg += c; left -= c;
+      }
+      if (subKg > 0) { subId = sb.id; total -= subDisc; }
+    }
+  }
   const free = svs.find((x) => x.unit === 'kg' && !x.express);
   const redeem = fd.get('redeem') === 'on' && cust.stamps >= 10 && !!free;
   const disc = redeem ? Math.min(total, 3 * free.price) : 0;
@@ -99,9 +113,10 @@ export async function createOrder(fd) {
   const [b] = await sql`select code from branches where id = ${bid}`;
   const no = `${b.code}${dd}-${String(n + 1).padStart(3, '0')}${'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]}`;
   const hours = express ? 8 : 48;
-  const [o] = await sql`insert into orders (no, branch_id, customer_id, customer_name, phone, address, zone, items, kg, fee, discount, total, bags, item_count, rack, note, due_at, pickup, delivery, staff, created_by)
-    values (${no}, ${bid}, ${cust.id}, ${name}, ${phone}, ${str(fd, 'address')}, ${zoneRow ? zoneRow.name : ''}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${disc}, ${total}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
+  const [o] = await sql`insert into orders (no, branch_id, customer_id, customer_name, phone, address, zone, items, kg, fee, discount, total, subscription_id, sub_kg, sub_discount, bags, item_count, rack, note, due_at, pickup, delivery, staff, created_by)
+    values (${no}, ${bid}, ${cust.id}, ${name}, ${phone}, ${str(fd, 'address')}, ${zoneRow ? zoneRow.name : ''}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${disc}, ${total}, ${subId}, ${subKg}, ${subDisc}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
   await sql`update customers set stamps = ${stamps}, phone = case when phone = '' then ${phone} else phone end where id = ${cust.id}`;
+  if (subId) await sql`update subscriptions set used_kg = used_kg + ${subKg} where id = ${subId}`;
   if (paid > 0) await sql`insert into payments (order_id, amount, method, by_user) values (${o.id}, ${paid}, ${method}, ${me.id})`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${o.id}, 'dibuat', ${no}, ${me.id})`;
   revalidatePath('/order');
@@ -137,6 +152,7 @@ export async function cancelOrder(fd) {
   const [o] = await sql`select * from orders where id = ${id}`;
   if (!o || !isAdm(me) || !canSee(me, o)) redirect('/order');
   if (!why) redirect('/order?e=reason');
+  if (o.subscription_id && Number(o.sub_kg) > 0) await sql`update subscriptions set used_kg = greatest(0, used_kg - ${o.sub_kg}) where id = ${o.subscription_id}`;
   await sql`update orders set canceled = true, cancel_reason = ${why}, updated_at = now() where id = ${id}`;
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'batal', ${why}, ${me.id})`;
   revalidatePath('/order');
@@ -169,8 +185,7 @@ export async function closeCash(fd) {
   const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id, d = str(fd, 'date');
   const back = `/laporan?d=${d}&b=${bid}`;
   if (!bid || !okDay(d) || fd.get('counted') === '' || fd.get('counted') === null) redirect(back + '&e=cash');
-  const [c] = await sql`select coalesce(sum(p.amount), 0)::int as cash from payments p join orders o on o.id = p.order_id
-    where o.branch_id = ${bid} and not o.canceled and p.method = 'Tunai' and (p.created_at at time zone 'Asia/Jakarta')::date = ${d}::date`;
+  const [c] = await sql`select coalesce(sum(p.amount), 0)::int as cash from all_payments p where p.branch_id = ${bid} and p.method = 'Tunai' and (p.created_at at time zone 'Asia/Jakarta')::date = ${d}::date`;
   const [x] = await sql`select coalesce(sum(amount), 0)::int as ex from expenses where branch_id = ${bid} and date = ${d}::date`;
   const expected = c.cash - x.ex, counted = Math.round(Number(fd.get('counted')) || 0);
   await sql`insert into closings (branch_id, date, counted, expected, diff, by_user) values (${bid}, ${d}::date, ${counted}, ${expected}, ${counted - expected}, ${me.id})
@@ -303,4 +318,49 @@ export async function delZone(fd) {
   if (me.role !== 'Pemilik') redirect('/pengguna');
   await sql`delete from zones where id = ${Number(fd.get('id'))}`;
   redirect('/pengguna');
+}
+
+export async function rateOrder(fd) {
+  const me = await need(), id = Number(fd.get('id')), r = Math.round(Number(fd.get('rating')));
+  const [o] = await sql`select * from orders where id = ${id}`;
+  if (!o || o.canceled || o.status !== 5 || !canSee(me, o) || !(r >= 1 && r <= 5)) redirect('/order');
+  await sql`update orders set rating = ${r} where id = ${id}`;
+  redirect('/order?f=selesai');
+}
+
+export async function addSubscription(fd) {
+  const me = await need();
+  const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id;
+  const name = str(fd, 'name'), plan = str(fd, 'plan') || 'Paket', quota = Number(fd.get('quota')), price = Math.round(Number(fd.get('price')));
+  const months = Math.max(1, Math.round(Number(fd.get('months')) || 1));
+  if (!bid || !name || !(quota > 0) || !(price > 0)) redirect('/paket?e=1');
+  const method = ['Tunai', 'QRIS', 'Transfer'].includes(str(fd, 'method')) ? str(fd, 'method') : 'Tunai';
+  const phone = str(fd, 'phone'), digits = phone.replace(/\D/g, '');
+  let cust = digits
+    ? (await sql`select * from customers where regexp_replace(phone, '[^0-9]', '', 'g') = ${digits} limit 1`)[0]
+    : (await sql`select * from customers where lower(name) = ${name.toLowerCase()} limit 1`)[0];
+  if (!cust) cust = (await sql`insert into customers (name, phone) values (${name}, ${phone}) returning *`)[0];
+  const day = wibDay();
+  const [s] = await sql`insert into subscriptions (customer_id, customer_name, phone, plan, quota_kg, price, months, start_date, end_date, branch_id, created_by)
+    values (${cust.id}, ${cust.name}, ${cust.phone || phone}, ${plan}, ${quota}, ${price}, ${months}, ${day}::date, (${day}::date + make_interval(months => ${months}))::date, ${bid}, ${me.id}) returning id`;
+  await sql`insert into subscription_payments (subscription_id, branch_id, amount, method, by_user) values (${s.id}, ${bid}, ${price}, ${method}, ${me.id})`;
+  redirect('/paket');
+}
+
+export async function renewSubscription(fd) {
+  const me = await need(), id = Number(fd.get('id'));
+  const [s] = await sql`select * from subscriptions where id = ${id}`;
+  if (!s) redirect('/paket');
+  const bid = me.role === 'Pemilik' ? s.branch_id : me.branch_id;
+  const method = ['Tunai', 'QRIS', 'Transfer'].includes(str(fd, 'method')) ? str(fd, 'method') : 'Tunai';
+  await sql`update subscriptions set used_kg = 0, status = 'aktif', end_date = (greatest(end_date, ${wibDay()}::date) + make_interval(months => ${s.months}))::date where id = ${id}`;
+  await sql`insert into subscription_payments (subscription_id, branch_id, amount, method, by_user) values (${id}, ${bid}, ${s.price}, ${method}, ${me.id})`;
+  redirect('/paket');
+}
+
+export async function stopSubscription(fd) {
+  const me = await need();
+  if (!isAdm(me)) redirect('/paket');
+  await sql`update subscriptions set status = 'stop' where id = ${Number(fd.get('id'))}`;
+  redirect('/paket');
 }
