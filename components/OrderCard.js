@@ -1,7 +1,8 @@
 import { ST, RK, rp, fmt } from '../lib/util';
+import PhotoUpload from './PhotoUpload';
 import { advance, payOrder, cancelOrder, rateOrder } from '../app/actions';
 
-export default function OrderCard({ o, adm, showBranch, base = '' }) {
+export default function OrderCard({ o, adm, showBranch, base = '', photos = [] }) {
   const R = RK[o.rack], rest = o.total - o.paid, nxt = ST[o.status + 1];
   const sum = o.items.map((i) => `${i.q} ${i.u} ${i.n}`).join(', ');
   let ph = String(o.phone || '').replace(/\D/g, '');
@@ -17,6 +18,7 @@ export default function OrderCard({ o, adm, showBranch, base = '' }) {
       <div>{rp(o.total)} <span className={'pill ' + (rest <= 0 ? 'ok' : 'bad')}>{rest <= 0 ? 'Lunas' : o.paid ? 'Sisa ' + rp(rest) : 'Belum bayar'}</span></div>
       <div className="mu">Estimasi {fmt(o.due_at)}{o.pickup ? ' · jemput' : ''}{o.delivery ? ' · antar' : ''}</div>
       {o.note && <div className="err">⚠ {o.note}</div>}
+      {photos.length > 0 && <div className="phs">{photos.map((p) => <a key={p.id} href={`/foto/${p.id}`} target="_blank" rel="noopener"><img src={`/foto/${p.id}`} alt={p.kind} title={p.kind} loading="lazy" /></a>)}</div>}
       <div className="acts">
         {nxt && <form action={advance}><input type="hidden" name="id" value={o.id} /><button className="btn">→ {nxt}</button></form>}
         {rest > 0 && <form action={payOrder}><input type="hidden" name="id" value={o.id} /><input name="amount" type="number" min="0" placeholder={String(rest)} style={{ width: 100 }} /><select name="method"><option>Tunai</option><option>QRIS</option><option>Transfer</option></select><button className="btn alt">Bayar</button></form>}
@@ -29,6 +31,7 @@ export default function OrderCard({ o, adm, showBranch, base = '' }) {
         <a className="btn alt" href={`/order/${encodeURIComponent(o.no)}/nota`} target="_blank" rel="noopener">🧾 Nota</a>
         <a className="btn alt" href={waHref} target="_blank" rel="noopener">💬 WhatsApp</a>
       </div>
+      <PhotoUpload orderId={o.id} />
       {adm && <div className="acts"><form action={cancelOrder}><input type="hidden" name="id" value={o.id} /><input name="reason" placeholder="Alasan batal" style={{ width: 130 }} /><button className="btn alt">🚫 Batal</button></form></div>}
     </div>
   );

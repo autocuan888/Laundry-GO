@@ -101,3 +101,4 @@ summary{cursor:pointer}
 .nota{max-width:340px;margin:0 auto;background:#fff;padding:14px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#000}
 .nota hr{border:0;border-top:1px dashed #888;margin:8px 0}.nota .r{display:flex;justify-content:space-between;gap:8px}.nota .c{text-align:center}
 @media print{body{background:#fff}.noprint{display:none!important}.lab{break-inside:avoid;width:8cm;margin:0 0 4mm}.lw{padding:0}}
+.phs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.phs img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}

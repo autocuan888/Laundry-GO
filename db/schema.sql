@@ -22,3 +22,15 @@ CREATE INDEX stock_branch ON stock_items (branch_id);
 CREATE INDEX attendance_date ON attendance (date);
 INSERT INTO branches (code, name) VALUES ('A','Gerai 1'),('B','Gerai 2');
 INSERT INTO services (name, unit, price, express, sort) VALUES ('Kiloan Reguler','kg',7000,false,0),('Kiloan Express','kg',12000,true,1),('Setrika Saja','kg',5000,false,2),('Bed Cover','pcs',30000,false,3),('Selimut','pcs',25000,false,4),('Sepatu','psg',35000,false,5),('Jas/Gaun','pcs',30000,false,6);
+
+-- Tambahan setelah versi awal (sudah dijalankan di Neon):
+CREATE TABLE zones (id serial PRIMARY KEY, name text NOT NULL, fee int NOT NULL DEFAULT 0, active boolean DEFAULT true);
+CREATE TABLE complaints (id serial PRIMARY KEY, branch_id int NOT NULL REFERENCES branches(id), order_id int REFERENCES orders(id), order_no text NOT NULL, customer_name text NOT NULL, type text NOT NULL, solution text NOT NULL, amount int NOT NULL DEFAULT 0, description text NOT NULL, status text NOT NULL DEFAULT 'Baru' CHECK (status IN ('Baru','Diproses','Selesai')), by_user int REFERENCES users(id), expense_id int REFERENCES expenses(id), resolved_at timestamptz, created_at timestamptz DEFAULT now());
+ALTER TABLE orders ADD COLUMN pickup_done boolean NOT NULL DEFAULT false, ADD COLUMN delivery_done boolean NOT NULL DEFAULT false;
+CREATE TABLE subscriptions (id serial PRIMARY KEY, customer_id int REFERENCES customers(id), customer_name text NOT NULL, phone text DEFAULT '', plan text NOT NULL, quota_kg numeric NOT NULL, used_kg numeric NOT NULL DEFAULT 0, price int NOT NULL, months int NOT NULL DEFAULT 1, start_date date NOT NULL, end_date date NOT NULL, status text NOT NULL DEFAULT 'aktif' CHECK (status IN ('aktif','stop')), branch_id int REFERENCES branches(id), created_by int REFERENCES users(id), created_at timestamptz DEFAULT now());
+CREATE TABLE subscription_payments (id serial PRIMARY KEY, subscription_id int NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE, branch_id int REFERENCES branches(id), amount int NOT NULL, method text NOT NULL, by_user int REFERENCES users(id), created_at timestamptz DEFAULT now());
+ALTER TABLE orders ADD COLUMN subscription_id int REFERENCES subscriptions(id), ADD COLUMN sub_kg numeric NOT NULL DEFAULT 0, ADD COLUMN sub_discount int NOT NULL DEFAULT 0;
+CREATE VIEW all_payments AS SELECT p.id, o.branch_id, p.amount, p.method, p.created_at, 'order'::text AS kind FROM payments p JOIN orders o ON o.id = p.order_id WHERE NOT o.canceled UNION ALL SELECT sp.id + 1000000000, sp.branch_id, sp.amount, sp.method, sp.created_at, 'paket'::text FROM subscription_payments sp;
+CREATE TABLE order_photos (id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE, kind text NOT NULL DEFAULT 'Lainnya', mime text NOT NULL DEFAULT 'image/jpeg', data bytea NOT NULL, by_user int REFERENCES users(id), created_at timestamptz DEFAULT now());
+CREATE INDEX order_photos_order ON order_photos (order_id);
+INSERT INTO zones (name, fee) VALUES ('0-3 km', 5000), ('3-6 km', 10000), ('Di atas 6 km', 15000);

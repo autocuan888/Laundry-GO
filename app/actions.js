@@ -364,3 +364,23 @@ export async function stopSubscription(fd) {
   await sql`update subscriptions set status = 'stop' where id = ${Number(fd.get('id'))}`;
   redirect('/paket');
 }
+
+export async function uploadPhoto(fd) {
+  const me = await currentUser();
+  if (!me) return { error: 'Sesi berakhir, silakan masuk ulang' };
+  const id = Number(fd.get('id'));
+  const [o] = await sql`select id, branch_id from orders where id = ${id}`;
+  if (!o || !canSee(me, o)) return { error: 'Order tidak ditemukan' };
+  const f = fd.get('photo');
+  if (!f || typeof f.arrayBuffer !== 'function') return { error: 'Foto tidak ditemukan' };
+  const buf = Buffer.from(await f.arrayBuffer());
+  if (buf.length > 900000) return { error: 'Foto terlalu besar' };
+  if (!(buf[0] === 0xff && buf[1] === 0xd8)) return { error: 'Hanya foto JPEG yang diterima' };
+  const [{ n }] = await sql`select count(*)::int as n from order_photos where order_id = ${id}`;
+  if (n >= 10) return { error: 'Maksimal 10 foto per order' };
+  const kind = ['Terima', 'Serah', 'Lainnya'].includes(String(fd.get('kind'))) ? String(fd.get('kind')) : 'Lainnya';
+  await sql`insert into order_photos (order_id, kind, mime, data, by_user) values (${id}, ${kind}, 'image/jpeg', decode(${buf.toString('hex')}, 'hex'), ${me.id})`;
+  await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'foto', ${kind}, ${me.id})`;
+  revalidatePath('/order');
+  return { ok: true };
+}

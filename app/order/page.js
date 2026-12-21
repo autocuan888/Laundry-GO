@@ -26,6 +26,10 @@ export default async function Order({ searchParams }) {
   else if (f === 'siap') orders = orders.filter((o) => o.status === 4);
   else if (f === 'selesai') orders = orders.filter((o) => o.status === 5);
   if (q) orders = orders.filter((o) => (o.no + o.customer_name + o.phone).toLowerCase().includes(q));
+  const ids = orders.map((o) => o.id).join(',');
+  const ph = ids ? await sql`select id, order_id, kind from order_photos where order_id = any(string_to_array(${ids}, ',')::int[]) order by id` : [];
+  const photoMap = {};
+  for (const x of ph) (photoMap[x.order_id] ||= []).push(x);
   const href = (nf, nb) => `/order?f=${nf}${nb ? '&b=' + nb : ''}${q ? '&q=' + encodeURIComponent(q) : ''}`;
   return (
     <Shell me={me}>
@@ -39,7 +43,7 @@ export default async function Order({ searchParams }) {
       )}
       <nav className="chips">{FILTERS.map((x) => <a key={x[0]} className={f === x[0] ? 'on' : ''} href={href(x[0], bsel)}>{x[1]}</a>)}</nav>
       <form action="/order" style={{ marginBottom: 10 }}><input type="hidden" name="f" value={f} />{own && bsel ? <input type="hidden" name="b" value={bsel} /> : null}<input name="q" defaultValue={sp.q || ''} placeholder="Cari nomor order, nama, atau telepon" /></form>
-      {orders.map((o) => <OrderCard key={o.id} o={o} adm={adm} showBranch={!bsel} base={base} />)}
+      {orders.map((o) => <OrderCard key={o.id} o={o} adm={adm} showBranch={!bsel} base={base} photos={photoMap[o.id] || []} />)}
       {!orders.length && <p className="mu">Tidak ada order.</p>}
     </Shell>
   );

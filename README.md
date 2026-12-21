@@ -8,7 +8,10 @@ Aplikasi operasional laundry: login karyawan, order per gerai, status cucian, pe
 3. Vercel: Import repositori, isi Environment Variables `DATABASE_URL` (alamat pooled dari Neon) dan `AUTH_SECRET` (teks acak 32+ karakter), lalu Deploy.
 4. Buka `/api/health` untuk memeriksa koneksi, lalu buat akun pemilik di halaman login.
 
-## Belum dipindahkan dari prototipe
-Label dan QR, antar-jemput per zona, komplain, paket langganan, foto bukti, rating.
+## Fitur
+Label dan nota dengan QR, antar-jemput per zona, komplain dan ganti rugi, paket langganan, rating, foto bukti (disimpan di Neon).
+
+## Belum ada
+Login Google/Apple/Facebook, pengingat WhatsApp otomatis, hapus foto.
 
 Jangan menyimpan `DATABASE_URL` atau `AUTH_SECRET` di kode atau repositori.
