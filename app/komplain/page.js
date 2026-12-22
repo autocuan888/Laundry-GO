@@ -13,7 +13,7 @@ export default async function Komplain({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const list = await sql`select c.*, b.name as branch_name, u.name as by_name from complaints c join branches b on b.id = c.branch_id left join users u on u.id = c.by_user
     where (${scope}::int is null or c.branch_id = ${scope}) order by (c.status = 'Selesai'), c.created_at desc limit 100`;

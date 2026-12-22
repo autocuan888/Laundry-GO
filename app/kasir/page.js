@@ -3,6 +3,7 @@ import { sql } from '../../lib/db';
 import { currentUser } from '../../lib/auth';
 import { rp } from '../../lib/util';
 import Shell from '../../components/Shell';
+import { getSettings } from '../../lib/settings';
 import { createOrder } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,8 @@ export default async function Kasir({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik';
-  const branches = await sql`select * from branches order by id`;
+  const S = await getSettings();
+  const branches = await sql`select * from branches where active order by id`;
   const svs = await sql`select * from services where active order by sort`;
   const zones = await sql`select * from zones where active order by fee`;
   const custs = await sql`select name, stamps from customers order by id desc limit 300`;
@@ -35,7 +37,7 @@ export default async function Kasir({ searchParams }) {
         ))}
         <div className="row"><div><label>Jumlah tas (label)</label><input name="bags" type="number" min="1" defaultValue="1" /></div><div><label>Jumlah item</label><input name="ic" type="number" min="0" /></div></div>
         <label><input type="checkbox" name="usesub" />Pakai kuota paket langganan jika ada</label>
-        <label><input type="checkbox" name="redeem" />Pakai hadiah loyalitas jika tersedia (10 cap = gratis cuci 3 kg)</label>
+        <label><input type="checkbox" name="redeem" />Pakai hadiah loyalitas jika tersedia ({S.reward_stamps} cap = gratis cuci {S.reward_kg} kg)</label>
         <label><input type="checkbox" name="pickup" />Jemput cucian</label>
         <label><input type="checkbox" name="delivery" />Antar setelah selesai</label>
         <input name="address" placeholder="Alamat jemput/antar" />

@@ -102,3 +102,15 @@ summary{cursor:pointer}
 .nota hr{border:0;border-top:1px dashed #888;margin:8px 0}.nota .r{display:flex;justify-content:space-between;gap:8px}.nota .c{text-align:center}
 @media print{body{background:#fff}.noprint{display:none!important}.lab{break-inside:avoid;width:8cm;margin:0 0 4mm}.lw{padding:0}}
 .phs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.phs img{width:64px;height:64px;object-fit:cover;border-radius:10px;display:block}
+.bn{font:800 15px Nunito,sans-serif;margin-bottom:6px;opacity:.95}
+@media(min-width:900px){.bn{text-align:center;font-size:17px;margin-bottom:14px}}
+.auth.simple{align-items:center;justify-content:center;padding:20px;background:linear-gradient(160deg,#cfe3ff,#e9f1ff 55%,#ffe6f0)}
+.sa{width:100%;max-width:380px;container-type:inline-size}
+.acard2{background:#fff;border-radius:28px;padding:22px;box-shadow:var(--sh);text-align:center}
+.acard2 h2{font:800 24px Nunito,sans-serif;color:var(--brand);margin:10px 0 2px}
+.acard2 .mu{margin:0 0 8px}.acard2 .bn2{font:800 20px Nunito,sans-serif;margin-top:4px}
+.acard2 .logo{width:84px;height:84px;object-fit:contain;display:block;margin:0 auto 4px;border-radius:20px}.acard2 .emoji{font-size:54px;line-height:1}
+.acard2 .btn.big{min-height:48px}.acard2 a{color:var(--brand)}
+.ph1{position:relative;display:inline-block}.ph1 form{position:absolute;top:-6px;right:-6px;margin:0}.ph1 button{width:20px;height:20px;border-radius:50%;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:11px;cursor:pointer;padding:0;color:#b04a3c}
+.pv{display:flex;align-items:center;gap:12px;margin:6px 0 10px}.pv img{width:72px;height:72px;object-fit:cover;border-radius:16px;background:#eef4ff}
+.sw{display:inline-block;width:100%;height:44px;padding:2px}

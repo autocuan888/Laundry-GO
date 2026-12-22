@@ -3,6 +3,7 @@ import { sql } from '../../lib/db';
 import { currentUser } from '../../lib/auth';
 import { ST, rp, wibDay } from '../../lib/util';
 import Shell from '../../components/Shell';
+import { getSettings, imgUrl } from '../../lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +19,9 @@ export default async function Dashboard({ searchParams }) {
   const me = await currentUser();
   if (!me) redirect('/login');
   const sp = await searchParams;
+  const S = await getSettings();
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const day = wibDay(), yday = wib(-1);
 
@@ -71,9 +73,9 @@ export default async function Dashboard({ searchParams }) {
         </nav>
       )}
       <div className="hero2">
-        <img src="/img/bl.webp" className="hl" alt="" />
-        <div className="ht"><h2>Cucian Bersih,<br />Hati Senang!</h2><p>Layani pelanggan dengan cepat dan andal.</p><a className="btn" href="/kasir">Terima Order ▸</a></div>
-        <img src="/img/br.webp" className="hr2" alt="" />
+        <img src={imgUrl(S, 'hero_left', '/img/bl.webp')} className="hl" alt="" />
+        <div className="ht"><h2>{S.hero_title}</h2><p>{S.hero_text}</p><a className="btn" href="/kasir">Terima Order ▸</a></div>
+        <img src={imgUrl(S, 'hero_right', '/img/br.webp')} className="hr2" alt="" />
       </div>
       <div className="sts">
         {S.map((x) => (<div key={x[2]} className={'st ' + x[0]}><img className="si" src={`/img/${x[1]}.webp`} alt="" /><div className="mu">{x[2]}</div><b>{x[3]}</b>{x[4]}</div>))}
@@ -103,7 +105,7 @@ export default async function Dashboard({ searchParams }) {
           <img src="/img/tow.webp" className="tw2" alt="" />
         </div>
       </div>
-      <div className="ban"><img src="/img/mach.webp" alt="" /><div><b>Laundry Segar, Hidup Segar</b><div style={{ fontSize: 14 }}>Karena pelanggan layak mendapat layanan terbaik</div></div><a className="btn alt" href="/kasir">Terima Order →</a></div>
+      <div className="ban"><img src="/img/mach.webp" alt="" /><div><b>{S.banner_title}</b><div style={{ fontSize: 14 }}>{S.banner_text}</div></div><a className="btn alt" href="/kasir">Terima Order →</a></div>
     </Shell>
   );
 }

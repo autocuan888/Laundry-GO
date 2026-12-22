@@ -1,12 +1,15 @@
 import Nav from './Nav';
+import { getSettings, imgUrl } from '../lib/settings';
 
-export default function Shell({ me, children }) {
+export default async function Shell({ me, children }) {
+  const S = await getSettings();
   const own = me.role === 'Pemilik';
   return (
     <div className="app">
       <aside id="side">
+        <div className="bn">{S.business_name}</div>
         <div className="prof">
-          <div className="av"><img src="/img/av.webp" alt="" /></div>
+          <div className="av"><img src={imgUrl(S, 'avatar', '/img/av.webp')} alt="" /></div>
           <div className="hi">Hai, {String(me.name).split(' ')[0]}! 👋</div>
           <span className="pill ok">{me.role}</span>
         </div>

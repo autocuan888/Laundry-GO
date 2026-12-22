@@ -13,7 +13,7 @@ export default async function Staf({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const day = wibDay(), mon = /^\d{4}-\d{2}$/.test(sp.m || '') ? sp.m : day.slice(0, 7);
   const today = await sql`select a.*, u.name, b.name as branch_name from attendance a join users u on u.id = a.user_id left join branches b on b.id = a.branch_id

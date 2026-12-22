@@ -5,6 +5,7 @@ import { sql } from '../../../../lib/db';
 import { currentUser } from '../../../../lib/auth';
 import { ST, rp, fmt } from '../../../../lib/util';
 import PrintBtn from '../../../../components/PrintBtn';
+import { getSettings } from '../../../../lib/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,12 +18,13 @@ export default async function Nota({ params }) {
   if (!o || (me.role !== 'Pemilik' && o.branch_id !== me.branch_id)) notFound();
   const h = await headers(), base = `${h.get('x-forwarded-proto') || 'https'}://${h.get('host')}`;
   const qr = await QRCode.toDataURL(`${base}/cek?no=${encodeURIComponent(o.no)}`, { margin: 1, width: 180 });
+  const S = await getSettings();
   const rest = o.total - o.paid;
   return (
     <main className="lw">
       <div className="noprint acts" style={{ marginBottom: 12 }}><PrintBtn label="🖨️ Cetak nota" /><a className="btn alt" href={`/order/${encodeURIComponent(o.no)}/label`}>🏷️ Label</a><a className="btn alt" href="/order">Kembali</a></div>
       <div className="nota">
-        <div className="c"><b>LAUNDRY {String(o.branch_name).toUpperCase()}</b><br />Nota {o.no}<br />{fmt(o.created_at)}</div>
+        <div className="c"><b>{String(S.business_name).toUpperCase()}</b><br />{o.branch_name}<br />Nota {o.no}<br />{fmt(o.created_at)}</div>
         <hr />
         <div>Pelanggan: {o.customer_name}</div>
         <hr />
@@ -39,7 +41,7 @@ export default async function Nota({ params }) {
         <div>Estimasi selesai: {fmt(o.due_at)}</div>
         <div className="c" style={{ marginTop: 8 }}><img src={qr} alt="QR cek status" width="110" height="110" /><br />Pindai untuk cek status<br />(masukkan 4 digit terakhir WhatsApp)</div>
         <hr />
-        <div style={{ fontSize: 12 }}>Cucian tidak diambil lebih dari 30 hari bukan tanggung jawab kami. Pengaduan maksimal 1x24 jam dengan membawa nota. Terima kasih!</div>
+        <div style={{ fontSize: 12 }}>{S.nota_footer}</div>
       </div>
     </main>
   );

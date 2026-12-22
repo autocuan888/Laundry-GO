@@ -34,3 +34,9 @@ CREATE VIEW all_payments AS SELECT p.id, o.branch_id, p.amount, p.method, p.crea
 CREATE TABLE order_photos (id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE, kind text NOT NULL DEFAULT 'Lainnya', mime text NOT NULL DEFAULT 'image/jpeg', data bytea NOT NULL, by_user int REFERENCES users(id), created_at timestamptz DEFAULT now());
 CREATE INDEX order_photos_order ON order_photos (order_id);
 INSERT INTO zones (name, fee) VALUES ('0-3 km', 5000), ('3-6 km', 10000), ('Di atas 6 km', 15000);
+
+-- Versi 0.6:
+CREATE TABLE rate_limits (key text PRIMARY KEY, count int NOT NULL DEFAULT 0, reset_at timestamptz NOT NULL);
+CREATE TABLE app_settings (key text PRIMARY KEY, value jsonb NOT NULL);
+CREATE TABLE app_images (key text PRIMARY KEY, mime text NOT NULL, data bytea NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE branches ADD COLUMN active boolean NOT NULL DEFAULT true;

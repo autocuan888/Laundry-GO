@@ -11,7 +11,7 @@ export default async function Stok({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const items = await sql`select s.*, b.name as branch_name from stock_items s join branches b on b.id = s.branch_id
     where s.active and (${scope}::int is null or s.branch_id = ${scope}) order by s.branch_id, s.name`;

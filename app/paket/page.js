@@ -12,7 +12,7 @@ export default async function Paket({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const custs = await sql`select name from customers order by id desc limit 300`;
   const subs = await sql`select s.*, to_char(s.end_date, 'YYYY-MM-DD') as end_text, b.name as branch_name from subscriptions s left join branches b on b.id = s.branch_id
     order by (s.status = 'stop'), s.end_date desc limit 200`;

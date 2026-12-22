@@ -12,7 +12,7 @@ export default async function Antar({ searchParams }) {
   if (!me) redirect('/login');
   const sp = await searchParams;
   const own = me.role === 'Pemilik';
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const list = await sql`select o.*, b.name as branch_name from orders o join branches b on b.id = o.branch_id
     where not o.canceled and (${scope}::int is null or o.branch_id = ${scope}) and ((o.pickup and not o.pickup_done) or (o.delivery and not o.delivery_done)) order by o.created_at`;

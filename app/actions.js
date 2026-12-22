@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { sql } from '../lib/db';
 import { createSession, destroySession, currentUser } from '../lib/auth';
 import { ST, wibDay } from '../lib/util';
+import { getSettings, COLOR_OK, ASSET_KEYS } from '../lib/settings';
+import { clientIp, peek, hit } from '../lib/rate';
 
 const need = async () => { const u = await currentUser(); if (!u) redirect('/login'); return u; };
 const isAdm = (u) => u.role === 'Pemilik' || u.role === 'Admin Gerai';
@@ -14,9 +16,14 @@ const okUser = (s) => /^[a-z0-9_]{3,20}$/.test(s);
 const okDay = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export async function login(fd) {
-  const username = str(fd, 'username').toLowerCase();
+  const username = str(fd, 'username').toLowerCase(), ip = await clientIp();
+  if ((await peek('login:u:' + username, 8)) || (await peek('login:ip:' + ip, 25))) redirect('/login?e=3');
   const r = await sql`select id, pass_hash from users where username = ${username} and active`;
-  if (!r[0] || !(await bcrypt.compare(String(fd.get('password') || ''), r[0].pass_hash))) redirect('/login?e=1');
+  if (!r[0] || !(await bcrypt.compare(String(fd.get('password') || ''), r[0].pass_hash))) {
+    await hit('login:u:' + username, 900);
+    await hit('login:ip:' + ip, 900);
+    redirect('/login?e=1');
+  }
   await createSession(r[0]);
   redirect('/dashboard');
 }
@@ -60,6 +67,7 @@ export async function resetPw(fd) {
 
 export async function createOrder(fd) {
   const me = await need();
+  const S = await getSettings();
   const bid = me.role === 'Pemilik' ? Number(fd.get('branch')) : me.branch_id;
   if (!bid) redirect('/kasir?e=branch');
   const name = str(fd, 'name');
@@ -101,10 +109,10 @@ export async function createOrder(fd) {
     }
   }
   const free = svs.find((x) => x.unit === 'kg' && !x.express);
-  const redeem = fd.get('redeem') === 'on' && cust.stamps >= 10 && !!free;
-  const disc = redeem ? Math.min(total, 3 * free.price) : 0;
+  const redeem = fd.get('redeem') === 'on' && cust.stamps >= S.reward_stamps && !!free;
+  const disc = redeem ? Math.min(total, S.reward_kg * free.price) : 0;
   total -= disc;
-  const stamps = cust.stamps - (redeem ? 10 : 0) + Math.floor(kg / 3);
+  const stamps = cust.stamps - (redeem ? S.reward_stamps : 0) + Math.floor(kg / S.kg_per_stamp);
 
   const method = str(fd, 'method') || 'Belum bayar';
   const paid = method === 'Belum bayar' ? 0 : Math.min(total, Number(fd.get('paid')) || total);
@@ -112,7 +120,7 @@ export async function createOrder(fd) {
   const [{ n }] = await sql`select count(*)::int as n from orders where branch_id = ${bid} and (created_at at time zone 'Asia/Jakarta')::date = ${day}::date`;
   const [b] = await sql`select code from branches where id = ${bid}`;
   const no = `${b.code}${dd}-${String(n + 1).padStart(3, '0')}${'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]}`;
-  const hours = express ? 8 : 48;
+  const hours = express ? S.hours_express : S.hours_regular;
   const [o] = await sql`insert into orders (no, branch_id, customer_id, customer_name, phone, address, zone, items, kg, fee, discount, total, subscription_id, sub_kg, sub_discount, bags, item_count, rack, note, due_at, pickup, delivery, staff, created_by)
     values (${no}, ${bid}, ${cust.id}, ${name}, ${phone}, ${str(fd, 'address')}, ${zoneRow ? zoneRow.name : ''}, ${JSON.stringify(items)}::jsonb, ${kg}, ${fee}, ${disc}, ${total}, ${subId}, ${subKg}, ${subDisc}, ${Math.max(1, Number(fd.get('bags')) || 1)}, ${Number(fd.get('ic')) || 0}, ${(n + 1) % 8}, ${str(fd, 'note')}, now() + make_interval(hours => ${hours}), ${fd.get('pickup') === 'on'}, ${fd.get('delivery') === 'on'}, ${me.name}, ${me.id}) returning id`;
   await sql`update customers set stamps = ${stamps}, phone = case when phone = '' then ${phone} else phone end where id = ${cust.id}`;
@@ -383,4 +391,156 @@ export async function uploadPhoto(fd) {
   await sql`insert into order_events (order_id, kind, detail, by_user) values (${id}, 'foto', ${kind}, ${me.id})`;
   revalidatePath('/order');
   return { ok: true };
+}
+
+export async function changePassword(fd) {
+  const me = await need();
+  if (await peek('pw:' + me.id, 5)) redirect('/akun?e=3');
+  const cur = String(fd.get('current') || ''), nw = String(fd.get('new') || ''), cf = String(fd.get('confirm') || '');
+  if (nw.length < 6 || nw !== cf) redirect('/akun?e=2');
+  const [u] = await sql`select pass_hash from users where id = ${me.id}`;
+  if (!(await bcrypt.compare(cur, u.pass_hash))) { await hit('pw:' + me.id, 900); redirect('/akun?e=1'); }
+  await sql`update users set pass_hash = ${await bcrypt.hash(nw, 10)} where id = ${me.id}`;
+  redirect('/akun?ok=1');
+}
+
+export async function deletePhoto(fd) {
+  const me = await need();
+  if (!isAdm(me)) redirect('/order');
+  const [p] = await sql`select p.id, o.branch_id from order_photos p join orders o on o.id = p.order_id where p.id = ${Number(fd.get('id'))}`;
+  if (p && canSee(me, p)) await sql`delete from order_photos where id = ${p.id}`;
+  redirect('/order');
+}
+
+/* ---------- Pengaturan (khusus Pemilik) ---------- */
+const owner = async () => { const me = await need(); if (me.role !== 'Pemilik') redirect('/dashboard'); return me; };
+const setKV = (k, v) => sql`insert into app_settings (key, value) values (${k}, ${JSON.stringify(v)}::jsonb) on conflict (key) do update set value = excluded.value`;
+const clip = (fd, k, n) => str(fd, k).slice(0, n);
+const num = (fd, k, min, max, dflt) => { const v = Number(fd.get(k)); return Number.isFinite(v) && v >= min && v <= max ? v : dflt; };
+
+export async function saveBrand(fd) {
+  await owner();
+  const name = clip(fd, 'business_name', 60), color = str(fd, 'color');
+  if (!name || !COLOR_OK.test(color)) redirect('/pengaturan?e=brand');
+  await setKV('business_name', name);
+  await setKV('tagline', clip(fd, 'tagline', 80));
+  await setKV('color', color.toLowerCase());
+  await setKV('login_style', str(fd, 'login_style') === 'ilustrasi' ? 'ilustrasi' : 'sederhana');
+  await setKV('hero_title', clip(fd, 'hero_title', 80));
+  await setKV('hero_text', clip(fd, 'hero_text', 160));
+  await setKV('banner_title', clip(fd, 'banner_title', 80));
+  await setKV('banner_text', clip(fd, 'banner_text', 160));
+  redirect('/pengaturan?ok=1');
+}
+
+export async function saveRules(fd) {
+  await owner();
+  await setKV('kg_per_stamp', num(fd, 'kg_per_stamp', 0.5, 100, 3));
+  await setKV('reward_stamps', Math.round(num(fd, 'reward_stamps', 1, 100, 10)));
+  await setKV('reward_kg', num(fd, 'reward_kg', 0.5, 100, 3));
+  await setKV('hours_regular', Math.round(num(fd, 'hours_regular', 1, 720, 48)));
+  await setKV('hours_express', Math.round(num(fd, 'hours_express', 1, 720, 8)));
+  await setKV('nota_footer', clip(fd, 'nota_footer', 400));
+  await setKV('wa_greeting', clip(fd, 'wa_greeting', 200));
+  redirect('/pengaturan?ok=1');
+}
+
+export async function uploadAsset(fd) {
+  const me = await currentUser();
+  if (!me || me.role !== 'Pemilik') return { error: 'Hanya pemilik yang bisa mengubah gambar' };
+  const key = String(fd.get('key'));
+  if (!ASSET_KEYS.includes(key)) return { error: 'Jenis gambar tidak dikenal' };
+  const f = fd.get('file');
+  if (!f || typeof f.arrayBuffer !== 'function') return { error: 'Gambar tidak ditemukan' };
+  const buf = Buffer.from(await f.arrayBuffer());
+  if (buf.length > 900000) return { error: 'Gambar terlalu besar' };
+  const jpg = buf[0] === 0xff && buf[1] === 0xd8, png = buf.slice(0, 4).toString('hex') === '89504e47', webp = buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP';
+  if (!jpg && !png && !webp) return { error: 'Format harus JPEG, PNG, atau WebP' };
+  const mime = jpg ? 'image/jpeg' : png ? 'image/png' : 'image/webp';
+  await sql`insert into app_images (key, mime, data, updated_at) values (${key}, ${mime}, decode(${buf.toString('hex')}, 'hex'), now())
+    on conflict (key) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`;
+  revalidatePath('/', 'layout');
+  return { ok: true };
+}
+
+export async function deleteAsset(fd) {
+  await owner();
+  const key = str(fd, 'key');
+  if (ASSET_KEYS.includes(key)) await sql`delete from app_images where key = ${key}`;
+  redirect('/pengaturan');
+}
+
+export async function addBranch(fd) {
+  await owner();
+  const name = clip(fd, 'name', 60), code = str(fd, 'code').toUpperCase();
+  if (!name || !/^[A-Z0-9]{1,2}$/.test(code)) redirect('/pengaturan?e=branch');
+  if ((await sql`select 1 from branches where code = ${code}`)[0]) redirect('/pengaturan?e=code');
+  await sql`insert into branches (code, name, address) values (${code}, ${name}, ${clip(fd, 'address', 160)})`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function saveBranch(fd) {
+  await owner();
+  const id = Number(fd.get('id')), name = clip(fd, 'name', 60), code = str(fd, 'code').toUpperCase();
+  if (!name || !/^[A-Z0-9]{1,2}$/.test(code)) redirect('/pengaturan?e=branch');
+  if ((await sql`select 1 from branches where code = ${code} and id <> ${id}`)[0]) redirect('/pengaturan?e=code');
+  await sql`update branches set name = ${name}, code = ${code}, address = ${clip(fd, 'address', 160)} where id = ${id}`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function toggleBranch(fd) {
+  await owner();
+  const id = Number(fd.get('id'));
+  const [b] = await sql`select * from branches where id = ${id}`;
+  if (!b) redirect('/pengaturan');
+  if (b.active) {
+    const [{ n }] = await sql`select count(*)::int as n from branches where active and id <> ${id}`;
+    if (n < 1) redirect('/pengaturan?e=last');
+  }
+  await sql`update branches set active = ${!b.active} where id = ${id}`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function deleteBranch(fd) {
+  await owner();
+  const id = Number(fd.get('id'));
+  const [u] = await sql`select
+    (select count(*) from orders where branch_id = ${id}) + (select count(*) from users where branch_id = ${id}) + (select count(*) from stock_items where branch_id = ${id})
+    + (select count(*) from expenses where branch_id = ${id}) + (select count(*) from closings where branch_id = ${id}) + (select count(*) from complaints where branch_id = ${id})
+    + (select count(*) from attendance where branch_id = ${id}) + (select count(*) from subscriptions where branch_id = ${id}) + (select count(*) from subscription_payments where branch_id = ${id}) as n`;
+  if (Number(u.n) > 0) redirect('/pengaturan?e=used');
+  const [{ n }] = await sql`select count(*)::int as n from branches where id <> ${id}`;
+  if (n < 1) redirect('/pengaturan?e=last');
+  await sql`delete from branches where id = ${id}`;
+  redirect('/pengaturan?ok=1');
+}
+
+const svcFields = (fd) => ({ name: clip(fd, 'name', 60), unit: clip(fd, 'unit', 10) || 'kg', price: Math.round(Number(fd.get('price'))), express: fd.get('express') === 'on', sort: Math.round(Number(fd.get('sort')) || 0) });
+
+export async function addService(fd) {
+  await owner();
+  const v = svcFields(fd);
+  if (!v.name || !(v.price >= 0) || fd.get('price') === '') redirect('/pengaturan?e=svc');
+  await sql`insert into services (name, unit, price, express, sort) values (${v.name}, ${v.unit}, ${v.price}, ${v.express}, ${v.sort})`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function saveService(fd) {
+  await owner();
+  const v = svcFields(fd);
+  if (!v.name || !(v.price >= 0)) redirect('/pengaturan?e=svc');
+  await sql`update services set name = ${v.name}, unit = ${v.unit}, price = ${v.price}, express = ${v.express}, sort = ${v.sort} where id = ${Number(fd.get('id'))}`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function toggleService(fd) {
+  await owner();
+  await sql`update services set active = not active where id = ${Number(fd.get('id'))}`;
+  redirect('/pengaturan?ok=1');
+}
+
+export async function deleteService(fd) {
+  await owner();
+  await sql`delete from services where id = ${Number(fd.get('id'))}`;
+  redirect('/pengaturan?ok=1');
 }

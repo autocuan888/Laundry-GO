@@ -1,14 +1,31 @@
 import './globals.css';
+import { getSettings, themeCss } from '../lib/settings';
+import RegisterSW from '../components/RegisterSW';
 
-export const metadata = { title: 'Laundry Ops', description: 'Aplikasi operasional laundry' };
+export async function generateMetadata() {
+  const s = await getSettings();
+  return {
+    title: s.business_name,
+    description: 'Aplikasi operasional laundry',
+    icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+    appleWebApp: { capable: true, title: String(s.business_name).slice(0, 14), statusBarStyle: 'default' },
+  };
+}
 
-export default function RootLayout({ children }) {
+export async function generateViewport() {
+  const s = await getSettings();
+  return { themeColor: s.color, width: 'device-width', initialScale: 1 };
+}
+
+export default async function RootLayout({ children }) {
+  const s = await getSettings();
   return (
     <html lang="id">
       <head>
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap" />
+        <style dangerouslySetInnerHTML={{ __html: themeCss(s) }} />
       </head>
-      <body>{children}</body>
+      <body>{children}<RegisterSW /></body>
     </html>
   );
 }

@@ -12,7 +12,7 @@ export default async function Pengguna({ searchParams }) {
   if (!me) redirect('/login');
   if (me.role !== 'Pemilik') redirect('/dashboard');
   const sp = await searchParams;
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const users = await sql`select u.*, b.name as branch_name from users u left join branches b on b.id = u.branch_id order by u.id`;
   const zones = await sql`select * from zones order by fee`;
   return (

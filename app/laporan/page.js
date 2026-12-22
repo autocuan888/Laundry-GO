@@ -14,7 +14,7 @@ export default async function Laporan({ searchParams }) {
   const own = me.role === 'Pemilik';
   if (!own && me.role !== 'Admin Gerai') redirect('/dashboard');
   const sp = await searchParams;
-  const branches = await sql`select * from branches order by id`;
+  const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
   const day = D.test(sp.d || '') ? sp.d : wibDay(), mon = M.test(sp.m || '') ? sp.m : day.slice(0, 7);
   const back = `/laporan?d=${day}${bsel ? '&b=' + bsel : ''}`;
