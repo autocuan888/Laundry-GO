@@ -114,3 +114,9 @@ summary{cursor:pointer}
 .ph1{position:relative;display:inline-block}.ph1 form{position:absolute;top:-6px;right:-6px;margin:0}.ph1 button{width:20px;height:20px;border-radius:50%;border:0;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:11px;cursor:pointer;padding:0;color:#b04a3c}
 .pv{display:flex;align-items:center;gap:12px;margin:6px 0 10px}.pv img{width:72px;height:72px;object-fit:cover;border-radius:16px;background:#eef4ff}
 .sw{display:inline-block;width:100%;height:44px;padding:2px}
+.ini{display:grid;place-items:center;width:100%;height:100%;font:800 18px Nunito,sans-serif;color:var(--brand)}
+@media(min-width:900px){.ini{font-size:34px}}
+.hero2{display:flex;align-items:stretch}.hero2 .hl{flex:0 0 32%;width:auto}.hero2 .hr2{flex:0 0 27%;width:auto}.hero2 .ht{flex:1;padding:14px 12px}
+@media(max-width:600px){.hero2 .hl{flex:0 0 40%}}
+.si.e,.ti.e{display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.6);border-radius:12px}.si.e{width:36px;height:36px;mix-blend-mode:normal}.ti.e{width:44px;height:44px}
+.ban.noart{padding-left:18px}

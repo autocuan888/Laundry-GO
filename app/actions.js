@@ -36,6 +36,13 @@ export async function setupOwner(fd) {
   const name = str(fd, 'name'), username = str(fd, 'username').toLowerCase(), pw = String(fd.get('password') || '');
   if (!name || !okUser(username) || pw.length < 6) redirect('/login?e=2');
   const hash = await bcrypt.hash(pw, 10);
+  const [{ n: nb }] = await sql`select count(*)::int as n from branches`;
+  if (nb === 0) {
+    const bcode = str(fd, 'branch_code').toUpperCase();
+    await sql`insert into branches (code, name) values (${/^[A-Z0-9]{1,2}$/.test(bcode) ? bcode : 'A'}, ${str(fd, 'branch_name').slice(0, 60) || 'Gerai Utama'})`;
+  }
+  const biz = str(fd, 'business_name').slice(0, 60);
+  if (biz) await setKV('business_name', biz);
   const r = await sql`insert into users (username, name, role, pass_hash) values (${username}, ${name}, 'Pemilik', ${hash}) returning id`;
   await createSession(r[0]);
   redirect('/dashboard');

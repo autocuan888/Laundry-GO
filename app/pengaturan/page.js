@@ -3,6 +3,7 @@ import { sql } from '../../lib/db';
 import { currentUser } from '../../lib/auth';
 import { getSettings, imgUrl } from '../../lib/settings';
 import { rp } from '../../lib/util';
+import { HAS_ART } from '../../lib/art';
 import Shell from '../../components/Shell';
 import ImageUpload from '../../components/ImageUpload';
 import { saveBrand, saveRules, addBranch, saveBranch, toggleBranch, deleteBranch, addService, saveService, toggleService, deleteService, deleteAsset } from '../actions';
@@ -17,10 +18,10 @@ const ERR = {
   svc: 'Isi nama layanan dan harga',
 };
 const IMGS = [
-  ['logo', 'Logo / ikon aplikasi', '/img/app.webp', 600],
-  ['avatar', 'Foto maskot di sidebar', '/img/av.webp', 400],
-  ['hero_left', 'Gambar banner kiri', '/img/bl.webp', 900],
-  ['hero_right', 'Gambar banner kanan', '/img/br.webp', 900],
+  ['logo', 'Logo / ikon aplikasi', HAS_ART ? '/img/app.webp' : null, 600],
+  ['avatar', 'Foto maskot di sidebar', HAS_ART ? '/img/av.webp' : null, 400],
+  ['hero_left', 'Gambar banner kiri', HAS_ART ? '/img/bl.webp' : null, 900],
+  ['hero_right', 'Gambar banner kanan', HAS_ART ? '/img/br.webp' : null, 900],
   ['login_bg', 'Latar halaman login (gaya Sederhana)', null, 1600],
 ];
 
@@ -44,7 +45,7 @@ export default async function Pengaturan({ searchParams }) {
         <label>Slogan</label><input name="tagline" defaultValue={S.tagline} maxLength={80} />
         <div className="row">
           <div><label>Warna utama</label><input className="sw" type="color" name="color" defaultValue={S.color} /></div>
-          <div><label>Gaya halaman login</label><select name="login_style" defaultValue={S.login_style}><option value="sederhana">Sederhana (logo dan warna)</option><option value="ilustrasi">Ilustrasi toko dan maskot</option></select></div>
+          <div><label>Gaya halaman login</label><select name="login_style" defaultValue={S.login_style}><option value="sederhana">Sederhana (logo dan warna)</option>{HAS_ART && <option value="ilustrasi">Ilustrasi toko dan maskot</option>}</select></div>
         </div>
         <label>Judul banner dashboard</label><input name="hero_title" defaultValue={S.hero_title} maxLength={80} />
         <label>Teks banner dashboard</label><input name="hero_text" defaultValue={S.hero_text} maxLength={160} />

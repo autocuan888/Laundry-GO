@@ -1,5 +1,6 @@
 import { sql } from '../../lib/db';
 import { getSettings, imgUrl } from '../../lib/settings';
+import { HAS_ART } from '../../lib/art';
 import { login, setupOwner } from '../actions';
 import { PwInput, Forgot, Social } from '../../components/AuthBits';
 
@@ -19,7 +20,13 @@ export default async function LoginPage({ searchParams }) {
     <>
       {MSG[sp.e] && <div className="err">{MSG[sp.e]}</div>}
       <form action={first ? setupOwner : login}>
-        {first && <div className="fi">{person}<input name="name" placeholder="Nama lengkap" required /></div>}
+        {first && (
+          <>
+            <div className="fi">{person}<input name="business_name" placeholder="Nama bisnis laundry" defaultValue={S.business_name} required /></div>
+            <div className="row"><div className="fi">{person}<input name="branch_name" placeholder="Nama gerai pertama" defaultValue="Gerai Utama" required /></div><div className="fi">{person}<input name="branch_code" placeholder="Kode (A)" defaultValue="A" maxLength={2} required /></div></div>
+            <div className="fi">{person}<input name="name" placeholder="Nama lengkap pemilik" required /></div>
+          </>
+        )}
         <div className="fi">{person}<input name="username" placeholder="Username" autoCapitalize="none" autoComplete="username" required /></div>
         <PwInput autoComplete={first ? 'new-password' : 'current-password'} />
         {!first && <Forgot />}
@@ -29,7 +36,7 @@ export default async function LoginPage({ searchParams }) {
   );
   const title = first ? 'Buat Akun Pemilik' : 'Selamat Datang!', sub = first ? 'Akun pertama otomatis menjadi pemilik.' : 'Silakan masuk untuk melanjutkan';
 
-  if (S.login_style === 'ilustrasi') {
+  if (HAS_ART && S.login_style === 'ilustrasi') {
     return (
       <div className="auth">
         <img className="abgb" src="/img/lbg.webp" alt="" />

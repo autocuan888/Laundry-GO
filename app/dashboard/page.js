@@ -4,6 +4,7 @@ import { currentUser } from '../../lib/auth';
 import { ST, rp, wibDay } from '../../lib/util';
 import Shell from '../../components/Shell';
 import { getSettings, imgUrl } from '../../lib/settings';
+import { HAS_ART } from '../../lib/art';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,13 +14,15 @@ const delta = (a, b) => {
   return <small className={a >= b ? 'up' : 'dn'}>{a >= b ? '▲' : '▼'} {Math.abs(pct)}% vs kemarin</small>;
 };
 const shirt = (n) => (/Express/.test(n) ? 's2' : /Reguler|Setrika/.test(n) ? 's1' : 's3');
+const EMO = ['👕', '✅', '⏳', '💰'];
 const COLS = ['#6fa8f0', '#f4a86a', '#f2d06b', '#f2a3c6'];
 
 export default async function Dashboard({ searchParams }) {
   const me = await currentUser();
   if (!me) redirect('/login');
   const sp = await searchParams;
-  const S = await getSettings();
+  const CF = await getSettings();
+  const heroL = imgUrl(CF, 'hero_left', HAS_ART ? '/img/bl.webp' : null), heroR = imgUrl(CF, 'hero_right', HAS_ART ? '/img/br.webp' : null);
   const own = me.role === 'Pemilik', adm = own || me.role === 'Admin Gerai';
   const branches = await sql`select * from branches where active order by id`;
   const bsel = own ? Number(sp.b) || 0 : me.branch_id, scope = bsel || null;
@@ -73,12 +76,12 @@ export default async function Dashboard({ searchParams }) {
         </nav>
       )}
       <div className="hero2">
-        <img src={imgUrl(S, 'hero_left', '/img/bl.webp')} className="hl" alt="" />
-        <div className="ht"><h2>{S.hero_title}</h2><p>{S.hero_text}</p><a className="btn" href="/kasir">Terima Order ▸</a></div>
-        <img src={imgUrl(S, 'hero_right', '/img/br.webp')} className="hr2" alt="" />
+        {heroL && <img src={heroL} className="hl" alt="" />}
+        <div className="ht"><h2>{CF.hero_title}</h2><p>{CF.hero_text}</p><a className="btn" href="/kasir">Terima Order ▸</a></div>
+        {heroR && <img src={heroR} className="hr2" alt="" />}
       </div>
       <div className="sts">
-        {S.map((x) => (<div key={x[2]} className={'st ' + x[0]}><img className="si" src={`/img/${x[1]}.webp`} alt="" /><div className="mu">{x[2]}</div><b>{x[3]}</b>{x[4]}</div>))}
+        {S.map((x, i) => (<div key={x[2]} className={'st ' + x[0]}>{HAS_ART ? <img className="si" src={`/img/${x[1]}.webp`} alt="" /> : <span className="si e">{EMO[i]}</span>}<div className="mu">{x[2]}</div><b>{x[3]}</b>{x[4]}</div>))}
       </div>
       <div className="g2">
         <div className="panel"><h4>Ikhtisar Order 7 Hari</h4>
@@ -96,16 +99,16 @@ export default async function Dashboard({ searchParams }) {
       <div className="g2">
         <div className="panel">
           <div className="ph"><h4>Transaksi Terbaru</h4><a className="sa" href="/order">Lihat Semua</a></div>
-          {recent.map((o) => (<a key={o.no} className="tr" href={`/order?q=${encodeURIComponent(o.no)}&f=semua`}><img className="ti" src={`/img/${shirt(o.items[0]?.n || '')}.webp`} alt="" /><span><b>{o.items[0]?.n}</b><br /><span className="mu">#{o.no} • {ST[o.status]}</span></span><span className="pl">▶</span></a>))}
+          {recent.map((o) => (<a key={o.no} className="tr" href={`/order?q=${encodeURIComponent(o.no)}&f=semua`}>{HAS_ART ? <img className="ti" src={`/img/${shirt(o.items[0]?.n || '')}.webp`} alt="" /> : <span className="ti e">👕</span>}<span><b>{o.items[0]?.n}</b><br /><span className="mu">#{o.no} • {ST[o.status]}</span></span><span className="pl">▶</span></a>))}
           {!recent.length && <p className="mu">Belum ada transaksi.</p>}
         </div>
         <div className="panel promo">
           <div className="ph"><h4>Pengingat Pelanggan</h4><a className="sa" href="/order?f=siap">Lihat Semua</a></div>
           <div className="pt"><div className="mu">Cucian yang menunggu diambil</div><div className="pr"><b>{k.siap}</b> order siap diambil</div><a className="btn" href="/order?f=siap">Lihat order ▸</a>{lw.n > 0 && <div className="mu" style={{ marginTop: 8 }}>⚠ {lw.n} bahan stok menipis · <a href="/stok">lihat stok</a></div>}</div>
-          <img src="/img/tow.webp" className="tw2" alt="" />
+          {HAS_ART && <img src="/img/tow.webp" className="tw2" alt="" />}
         </div>
       </div>
-      <div className="ban"><img src="/img/mach.webp" alt="" /><div><b>{S.banner_title}</b><div style={{ fontSize: 14 }}>{S.banner_text}</div></div><a className="btn alt" href="/kasir">Terima Order →</a></div>
+      <div className={'ban' + (HAS_ART ? '' : ' noart')}>{HAS_ART && <img src="/img/mach.webp" alt="" />}<div><b>{CF.banner_title}</b><div style={{ fontSize: 14 }}>{CF.banner_text}</div></div><a className="btn alt" href="/kasir">Terima Order →</a></div>
     </Shell>
   );
 }
