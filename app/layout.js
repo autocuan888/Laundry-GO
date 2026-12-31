@@ -7,7 +7,7 @@ export async function generateMetadata() {
   return {
     title: s.business_name,
     description: 'Aplikasi operasional laundry',
-    icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+    icons: { icon: `/pwa/192?v=${s.img.logo || '0'}`, apple: `/pwa/180?v=${s.img.logo || '0'}` },
     appleWebApp: { capable: true, title: String(s.business_name).slice(0, 14), statusBarStyle: 'default' },
   };
 }
